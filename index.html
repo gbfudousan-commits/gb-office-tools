@@ -8809,7 +8809,7 @@ function mrFormAccessInfo(rec){
   return {readOnly:false, hideStaff:false};
 }
 
-function mrOpenForm(idx){ mrEditingIndex = idx; mrCurrentSubtableData = {}; mrFeeOptOut = false; mrRenderForm(); mrSwitchTab('form'); }
+function mrOpenForm(idx){ mrEditingIndex = idx; mrCurrentSubtableData = {}; mrFeeOptOut = false; mrMgmtOptOut = false; mrRenderForm(); mrSwitchTab('form'); }
 function mrGoToNextMonthReport(){
   if(mrEditingIndex===null) return;
   const rec = mrRecords[mrEditingIndex];
@@ -9061,14 +9061,46 @@ function mrRerenderKeepInputs(){
   }
   mrFormSnapshot = oldSnap;
 }
+/* ---- 有房租收入就自動加「代管費」：房租的 5.5%，不足 3300 就收 3300 ---- */
+const MR_MGMT_ITEM = '代管費', MR_RENT_ITEM = '房租', MR_MGMT_RATE = 0.055, MR_MGMT_MIN = 3300;
+let mrMgmtOptOut = false;
+function mrRentTotal(){
+  return (mrCurrentSubtableData.income_items||[]).reduce((t,r)=> t + ((r && r.item===MR_RENT_ITEM && Number(r.amount)>0) ? Number(r.amount) : 0), 0);
+}
+function mrMgmtWant(rent){ return rent>0 ? Math.max(Math.round(rent*MR_MGMT_RATE), MR_MGMT_MIN) : 0; }
+function mrApplyAutoMgmtFee(prevWant){
+  const rows = mrCurrentSubtableData.expense_items;
+  if(!rows || mrMgmtOptOut) return false;
+  const want = mrMgmtWant(mrRentTotal());
+  let idx = rows.findIndex(r=>r && r._autoMgmt);
+  // 已儲存過的報表：代管費金額剛好等於修改前房租算出來的，視為先前自動帶入的
+  if(idx<0 && prevWant>0){
+    idx = rows.findIndex(r=>r && r.item===MR_MGMT_ITEM && Number(r.amount)===prevWant);
+    if(idx>=0) rows[idx]._autoMgmt = true;
+  }
+  if(idx<0 && rows.some(r=>r && r.item===MR_MGMT_ITEM && r.amount!=='' && r.amount!=null)) return false; // 手動填的，尊重它
+  if(want>0){
+    if(idx>=0){ if(Number(rows[idx].amount)===want) return false; rows[idx].amount = want; return true; }
+    const cols = mrFieldConfig.filter(f=>f.sectionId==='expense_items');
+    const row = mrMakeBlankSubtableRow('expense_items'); row.item = MR_MGMT_ITEM; row.amount = want; row._autoMgmt = true;
+    const last = rows[rows.length-1];
+    if(last && !mrRowHasContent(last, cols)) rows.splice(rows.length-1, 0, row); else rows.push(row);
+    return true;
+  }
+  if(idx>=0){ rows.splice(idx,1); return true; }
+  return false;
+}
 function mrUpdateSubtableCell(sectionId, rowIdx, colId, val){
   const rowObj = mrCurrentSubtableData[sectionId][rowIdx];
   const wasUtility = sectionId==='expense_items' && mrIsUtilityRow(rowObj);
+  const prevMgmt = sectionId==='income_items' ? mrMgmtWant(mrRentTotal()) : 0;
+  if(sectionId==='expense_items' && rowObj._autoMgmt && (colId==='item' || colId==='amount')){ delete rowObj._autoMgmt; mrMgmtOptOut = true; }
   if(sectionId==='expense_items' && rowObj._autoFee && (colId==='item' || colId==='amount')){ delete rowObj._autoFee; mrFeeOptOut = true; } // 手動改了自動那一列，之後交給使用者自己管
   rowObj[colId] = val;
   mrRecalcSubtableFormulas(sectionId, rowIdx);
   let rerender = false;
   if(sectionId==='expense_items' && (colId==='item' || colId==='amount') && (wasUtility || mrIsUtilityRow(rowObj))) rerender = mrApplyAutoOfficeFee();
+  if(sectionId==='income_items' && (colId==='item' || colId==='amount')) rerender = mrApplyAutoMgmtFee(prevMgmt) || rerender;
   mrRecalcAutoFields();
   if(rerender){ mrRerenderKeepInputs(); return; }
   mrCheckAutoGrow(sectionId);
@@ -9143,10 +9175,13 @@ function mrAddSubtableRow(sectionId){
 }
 function mrDeleteSubtableRow(sectionId, rowIdx){
   const delRow = mrCurrentSubtableData[sectionId][rowIdx];
+  if(sectionId==='expense_items' && delRow && delRow._autoMgmt) mrMgmtOptOut = true;
+  const prevMgmtD = sectionId==='income_items' ? mrMgmtWant(mrRentTotal()) : 0;
   if(sectionId==='expense_items' && delRow && delRow._autoFee) mrFeeOptOut = true; // 自己刪掉自動的事務手数料，就不再自動補回來
   const wasUtil = sectionId==='expense_items' && mrIsUtilityRow(delRow);
   mrCurrentSubtableData[sectionId].splice(rowIdx,1);
   if(wasUtil) mrApplyAutoOfficeFee();
+  if(sectionId==='income_items') mrApplyAutoMgmtFee(prevMgmtD);
   mrRerenderKeepInputs();
 }
 function mrRenderFieldInput(f, rec, access){
