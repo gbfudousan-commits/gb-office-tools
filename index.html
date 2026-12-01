@@ -9034,6 +9034,33 @@ function mrApplyAutoOfficeFee(){
   if(autoIdx>=0){ rows.splice(autoIdx,1); return true; }
   return false;
 }
+/* 重新畫表單時，保留使用者已經填在欄位裡、但還沒儲存的內容（物件編號、客戶編號等） */
+function mrRerenderKeepInputs(){
+  const box = document.getElementById('mr-formSections');
+  const saved = [];
+  if(box){
+    box.querySelectorAll('[data-fid]').forEach(el=>{
+      if(el.type==='file') return;
+      saved.push({fid:el.dataset.fid, type:el.type, value:el.value, checked:el.checked});
+    });
+  }
+  const oldSnap = mrFormSnapshot;
+  mrRenderForm();
+  if(box){
+    const used = new Set();
+    box.querySelectorAll('[data-fid]').forEach(el=>{
+      if(el.type==='file') return;
+      const i = saved.findIndex((x,k)=>!used.has(k) && x.fid===el.dataset.fid && x.type===el.type && (el.type!=='checkbox' && el.type!=='radio' || x.value===el.value));
+      if(i<0) return;
+      used.add(i);
+      if(el.type==='checkbox' || el.type==='radio') el.checked = saved[i].checked;
+      else el.value = saved[i].value;
+    });
+    try{ mrRecalcFormulas(); }catch(e){}
+    try{ mrRecalcAutoFields(); }catch(e){}
+  }
+  mrFormSnapshot = oldSnap;
+}
 function mrUpdateSubtableCell(sectionId, rowIdx, colId, val){
   const rowObj = mrCurrentSubtableData[sectionId][rowIdx];
   const wasUtility = sectionId==='expense_items' && mrIsUtilityRow(rowObj);
@@ -9043,7 +9070,7 @@ function mrUpdateSubtableCell(sectionId, rowIdx, colId, val){
   let rerender = false;
   if(sectionId==='expense_items' && (colId==='item' || colId==='amount') && (wasUtility || mrIsUtilityRow(rowObj))) rerender = mrApplyAutoOfficeFee();
   mrRecalcAutoFields();
-  if(rerender){ mrRenderForm(); return; }
+  if(rerender){ mrRerenderKeepInputs(); return; }
   mrCheckAutoGrow(sectionId);
 }
 function mrUpdateSubtableMultiCell(checkboxEl){
@@ -9095,7 +9122,7 @@ function mrCheckAutoGrow(sectionId){
       `<td><button class="btn ghost danger small" onclick="mrDeleteSubtableRow('${sectionId}',${newIdx})">×</button></td></tr>`;
     tbody.insertAdjacentHTML('beforeend', rowHtml);
   }else{
-    mrRenderForm();
+    mrRerenderKeepInputs();
   }
 }
 function mrRecalcSubtableFormulas(sectionId, rowIdx){
@@ -9112,7 +9139,7 @@ function mrAddSubtableRow(sectionId){
   const blank = mrMakeBlankSubtableRow(sectionId);
   if(!mrCurrentSubtableData[sectionId]) mrCurrentSubtableData[sectionId] = [];
   mrCurrentSubtableData[sectionId].push(blank);
-  mrRenderForm();
+  mrRerenderKeepInputs();
 }
 function mrDeleteSubtableRow(sectionId, rowIdx){
   const delRow = mrCurrentSubtableData[sectionId][rowIdx];
@@ -9120,7 +9147,7 @@ function mrDeleteSubtableRow(sectionId, rowIdx){
   const wasUtil = sectionId==='expense_items' && mrIsUtilityRow(delRow);
   mrCurrentSubtableData[sectionId].splice(rowIdx,1);
   if(wasUtil) mrApplyAutoOfficeFee();
-  mrRenderForm();
+  mrRerenderKeepInputs();
 }
 function mrRenderFieldInput(f, rec, access){
   access = access || {readOnly:false, hideStaff:false};
