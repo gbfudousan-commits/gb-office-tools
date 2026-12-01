@@ -9011,8 +9011,13 @@ function mrApplyAutoOfficeFee(){
   const rows = mrCurrentSubtableData.expense_items;
   if(!rows || mrFeeOptOut) return false;
   const count = rows.filter(mrIsUtilityRow).length;
-  const autoIdx = rows.findIndex(r=>r && r._autoFee);
-  // 已經有「自己手動填」的事務手数料，就尊重它，不自動帶
+  let autoIdx = rows.findIndex(r=>r && r._autoFee);
+  // 已儲存過的報表：事務手数料金額若是 440 的倍數，視為先前自動帶入的，重新接手自動計算
+  if(autoIdx<0){
+    autoIdx = rows.findIndex(r=>r && r.item===MR_OFFICE_FEE_ITEM && Number(r.amount)>0 && Number(r.amount)%MR_OFFICE_FEE_UNIT===0);
+    if(autoIdx>=0) rows[autoIdx]._autoFee = true;
+  }
+  // 已經有「自己手動填」的事務手数料（不是 440 的倍數），就尊重它，不自動帶
   if(autoIdx<0 && rows.some(r=>r && r.item===MR_OFFICE_FEE_ITEM && r.amount!=='' && r.amount!=null)) return false;
   const want = count * MR_OFFICE_FEE_UNIT;
   if(count>0){
