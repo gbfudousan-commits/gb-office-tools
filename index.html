@@ -7643,13 +7643,19 @@ function ccClearFilters(){
 }
 
 function ccRenderList(){
-  const listCols = ccFieldConfig.filter(f=>f.showInList);
+  let listCols = ccFieldConfig.filter(f=>f.showInList);
+  // 列表固定顯示「客戶簡稱」（排在客戶名稱後面），並且可以用客戶簡稱搜尋
+  const shortF = ccFieldConfig.find(f=>String(f.label||'').includes('簡稱') || f.id==='customer_short_name' || f.id==='customer_alias');
+  if(shortF && !listCols.some(f=>f.id===shortF.id)){
+    const ni = listCols.findIndex(f=>f.id==='customer_name');
+    listCols = ni>=0 ? listCols.slice(0,ni+1).concat([shortF], listCols.slice(ni+1)) : listCols.concat([shortF]);
+  }
   document.getElementById('cc-listHeadRow').innerHTML = listCols.map(f=>`<th>${f.label}</th>`).join('');
   const body = document.getElementById('cc-listBody');
   const kw = (document.getElementById('cc-searchBox').value||'').trim();
 
   const filtered = ccRecords.filter(r=>{
-    if(kw && !((r.customer_no||'')+(r.customer_name||'')+(r.address||'')+(r.phone||'')).includes(kw)) return false;
+    if(kw && !((r.customer_no||'')+(r.customer_name||'')+(r.address||'')+(r.phone||'')+(shortF ? String(r[shortF.id]||'') : '')).includes(kw)) return false;
     for(const fieldId in ccFilters){
       const f = ccFieldConfig.find(x=>x.id===fieldId);
       if(!f) continue;
