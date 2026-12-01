@@ -7036,6 +7036,14 @@ async function saveForm(){
     rec[sec.id] = currentSubtableData[sec.id] || [];
   });
 
+  // 「目前餘額」欄位是畫面上自動帶入月次報告書最新結算合計的；如果使用者沒有自己改它，
+  // 儲存物件資料時就保留原本存的值，避免改別的欄位（例如現場密碼）時順便動到餘額。
+  if(editingIndex!==null && records[editingIndex] && 'current_balance' in rec){
+    const autoBal = (typeof ppGetLatestBalance==='function') ? ppGetLatestBalance(rec.property_no) : null;
+    if(autoBal!==null && Number(rec.current_balance)===Number(autoBal)){
+      rec.current_balance = records[editingIndex].current_balance ?? 0;
+    }
+  }
   // 業務人員新增物件時，「客戶擔當」強制鎖定為自己的名字，避免新增到別人名下
   // （這裡是畫面上的防呆；資料庫規則那邊也有同樣的檢查，雙重保險）
   // （已取消）以前業務新增物件時會強制把「客戶擔當」鎖成自己，現在任何人都能自由填寫。
