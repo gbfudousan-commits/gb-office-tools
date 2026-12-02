@@ -7401,6 +7401,7 @@ function ensureSharedPropertiesListener(){
     if(todoPanel && todoPanel.classList.contains('active') && typeof renderTodoList === 'function') renderTodoList();
     mrPropertyList = list;
     mrPropertyListLoaded = true;
+    try{ if(document.getElementById('mr-listBody')){ mrRenderList(); mrUpdateUsageBadge(); } }catch(e){}
   }, err=>{
     console.error(err);
     alert('物件資料讀取失敗，請確認 Firestore 規則或網路連線：' + err.message);
@@ -7449,6 +7450,7 @@ function ppInitData(){
       fieldConfig = data.fieldConfig || [];
     }
     ppFieldConfigLoaded = true;
+    try{ if(document.getElementById('mr-listBody') && typeof mrRenderList==='function'){ mrRenderList(); mrUpdateUsageBadge(); } }catch(e){}
     const activeTab = document.querySelector('#panel-properties .pp-tab-btn.active');
     const activeName = activeTab ? activeTab.dataset.tab : 'list';
     if(activeName==='list') renderList();
@@ -8633,6 +8635,13 @@ function mrRenderList(){
     const pi = listCols.findIndex(f=>f.id==='property_no');
     listCols = pi>=0 ? listCols.slice(0,pi+1).concat([cf], listCols.slice(pi+1)) : listCols.concat([cf]);
   }
+  // 列表固定顯示「利用型態」（排在客戶編號後面）
+  const usageOn = !!mrUsageFieldId();
+  if(usageOn){
+    const ci = listCols.findIndex(f=>f.id==='customer_no');
+    const uf = {id:'__usage', label:'利用型態', type:'text'};
+    listCols = ci>=0 ? listCols.slice(0,ci+1).concat([uf], listCols.slice(ci+1)) : listCols.concat([uf]);
+  }
   document.getElementById('mr-listHeadRow').innerHTML = listCols.map(f=>`<th>${f.label}</th>`).join('') + '<th style="width:56px;"></th>';
   const body = document.getElementById('mr-listBody');
   const kw = (document.getElementById('mr-searchBox').value||'').trim();
@@ -8685,6 +8694,7 @@ function mrRenderList(){
     const realIdx = mrRecords.indexOf(rec);
     return '<tr onclick="mrOpenForm('+realIdx+')">' + listCols.map(f=>{
       let val = f.type==='formula' ? mrComputeFormula(f, rec) : rec[f.id];
+      if(f.id==='__usage') return `<td>${String(mrUsageOf(rec.property_no)||'').split('、').filter(Boolean).map(mrTagHtml).join(' ')}</td>`;
       if(f.id==='year') return `<td>${mrYearTag(val)}</td>`;
       if(f.id==='month') return `<td>${mrMonthTag(val)}</td>`;
       if(f.type==='select') return `<td>${mrTagHtml(val)}</td>`;
@@ -8781,6 +8791,28 @@ function mrRenderListPagination(totalPages){
 function mrGoToPage(p){
   mrCurrentPage = p;
   mrRenderList();
+}
+/* 物件的「利用型態」（自住／賃貸中／募集中…）：從物件資料抓，月次報告書表單與列表都顯示，方便對帳時判斷 */
+function mrUsageFieldId(){
+  const f = (typeof fieldConfig!=='undefined' ? fieldConfig : []).find(x=>String(x.label||'').includes('利用型態'));
+  return f ? f.id : null;
+}
+function mrUsageOf(pno){
+  const fid = mrUsageFieldId();
+  if(!fid || !pno) return '';
+  const p = (typeof mrPropertyList!=='undefined' ? mrPropertyList : []).find(x=>x.property_no===pno);
+  if(!p) return '';
+  const v = p[fid];
+  return Array.isArray(v) ? v.join('、') : (v||'');
+}
+function mrUpdateUsageBadge(container){
+  container = container || document.getElementById('mr-formSections');
+  if(!container) return;
+  const pnoEl = container.querySelector('[data-fid="property_no"]');
+  const box = container.querySelector('[data-mr-usage]');
+  if(!pnoEl || !box) return;
+  const u = mrUsageOf((pnoEl.value||'').trim());
+  box.innerHTML = u ? '利用型態：' + String(u).split('、').map(mrTagHtml).join(' ') : '';
 }
 function mrTagHtml(val){
   const map = {'自住':'jizyu','賃貸中':'chintai','募集中':'boshu','販売中':'hanbai',
@@ -8892,6 +8924,9 @@ function mrRenderForm(){
     }
   });
   mrRecalcAutoFields();
+  mrUpdateUsageBadge(container);
+  const pnoInp = container.querySelector('[data-fid="property_no"]');
+  if(pnoInp){ pnoInp.addEventListener('input', ()=>mrUpdateUsageBadge(container)); pnoInp.addEventListener('change', ()=>mrUpdateUsageBadge(container)); }
   mrFormSnapshot = mrSnapshotForm();
   mrRememberYM();
 }
@@ -9264,6 +9299,7 @@ function mrRenderFieldInput(f, rec, access){
         onblur="setTimeout(()=>mrHidePropertySuggest(this), 150)">
       <div class="mr-cust-suggest" style="display:none;"></div>
       <span class="formula-note">可打字篩選物件清單；上面選了客戶，這裡就只會列出這位客戶的案子</span>
+      <div data-mr-usage style="margin-top:6px;font-size:13px;font-weight:600;"></div>
     </div>`;
   }
 
@@ -9463,6 +9499,7 @@ function mrFillLinkedPropertyFields(inputEl, prop){
   if(addrInput) addrInput.value = prop.address || '';
   if(custNoInput) custNoInput.value = prop.customer_no || '';
   if(custNameInput) custNameInput.value = prop.customer_name || '';
+  mrUpdateUsageBadge(container);
   mrRecalcAutoFields();
 }
 function mrSelectProperty(itemEl){
@@ -9899,6 +9936,7 @@ function mrInitData(){
 
   // 「物件編號」自動完成用的物件清單：跟「物件管理」本體共用同一份監聽，見 ensureSharedPropertiesListener()
   mrUnsubPropertyList = ensureSharedPropertiesListener();
+  if(typeof ppInitData==='function') ppInitData(); // 「利用型態」欄位的定義在物件欄位設定裡，需要先載入
   // 「客戶名稱／客戶編號」選單用的客戶清單：同樣共用「客戶資料」模組的那一份監聽（idempotent，不會重複訂閱）
   ensureSharedCustomersListener();
 }
