@@ -4306,7 +4306,7 @@ function generateMgmt(){
       <tr><td>共益費</td><td>可由屋主自行設定</td><td></td></tr>
       <tr><td>押金</td><td>可由屋主自行設定</td><td></td></tr>
       <tr><td>禮金</td><td>可由屋主自行設定</td><td></td></tr>
-      <tr><td>契約更約費</td><td>無</td><td></td></tr>
+      <tr><td>契約更約費</td><td>新租金的0.5個月（稅別）</td><td>視案件而定</td></tr>
       <tr><td>租金保證公司</td><td>有</td><td></td></tr>
     </table>
     <table class="price-table">
@@ -12724,6 +12724,8 @@ function notifInit(){
    權限：只有 staffAccess.manageFinance === true 的人（跟「總帳」同一組帳號）看得到／讀寫（Firestore 規則也要對應設定）
    ===================================================================== */
 let hrEmployees = [], hrUnsub = null, hrEditingId = null;
+const HR_DEFAULT_DEPTS = ['經營階層','業務部','事務部','法務部','管理部','其他'];
+let hrDeptOptions = HR_DEFAULT_DEPTS.slice(); // 部門選項：可在人事資料表單裡「編輯選項」，存在 hr_employees/__options
 const HR_DEFAULT_RULE = { base_salary:180000, mode:'whole', tiers:[
   {from:300000,rate:5},{from:600000,rate:10},{from:1200000,rate:15},{from:1800000,rate:20},{from:2400000,rate:25}] };
 const HR_FIELDS = [
@@ -12756,7 +12758,9 @@ function hrInit(){
 function hrStartListener(){
   if(hrUnsub || !hrCanUse()) return;
   hrUnsub = trackerDB.collection('hr_employees').onSnapshot(snap=>{
-    hrEmployees = snap.docs.map(d=>({id:d.id, ...d.data()}));
+    const optDoc = snap.docs.find(d=>d.id==='__options');
+    if(optDoc && Array.isArray(optDoc.data().dept) && optDoc.data().dept.length) hrDeptOptions = optDoc.data().dept.slice();
+    hrEmployees = snap.docs.filter(d=>d.id!=='__options').map(d=>({id:d.id, ...d.data()}));
     hrEmployees.sort((a,b)=>(Number(a.emp_no_num)||0)-(Number(b.emp_no_num)||0));
     hrMigrateEmpNo();
     hrRenderList();
@@ -12836,6 +12840,49 @@ function hrCollectSalary(){
   for(let i=1;i<out.length;i++) if(out[i].from===out[i-1].from){ alert(out[i].from+' 重複了，同一個月只能有一筆。'); return null; }
   return out;
 }
+/* ---- 部門選項編輯（新增／改名／刪除／調整順序）---- */
+let hrDeptDraft = [];
+function hrEditDepts(){
+  hrDeptDraft = hrDeptOptions.slice();
+  let m = document.getElementById('hrDeptModal');
+  if(!m){
+    m = document.createElement('div'); m.id = 'hrDeptModal';
+    m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:9999;display:flex;align-items:center;justify-content:center;';
+    document.body.appendChild(m);
+  }
+  hrRenderDeptModal();
+}
+function hrRenderDeptModal(){
+  const m = document.getElementById('hrDeptModal'); if(!m) return;
+  m.innerHTML = `<div style="background:#fff;border-radius:10px;padding:20px;width:min(420px,92vw);max-height:85vh;overflow:auto;">
+    <h3 style="margin:0 0 6px;">編輯部門選項</h3>
+    <div style="font-size:12px;color:#777;margin-bottom:10px;">改名只會影響之後的選單；已經存在員工資料裡的舊部門名稱不會自動跟著改。</div>
+    ${hrDeptDraft.map((d,i)=>`<div style="display:flex;gap:6px;margin-bottom:6px;">
+      <input value="${hrEsc(d)}" oninput="hrDeptDraft[${i}]=this.value" style="flex:1;">
+      <button type="button" class="btn small" onclick="hrDeptMove(${i},-1)">↑</button>
+      <button type="button" class="btn small" onclick="hrDeptMove(${i},1)">↓</button>
+      <button type="button" class="btn small" onclick="hrDeptDraft.splice(${i},1);hrRenderDeptModal()">×</button></div>`).join('')}
+    <button type="button" class="btn small" onclick="hrDeptDraft.push('');hrRenderDeptModal()">＋ 新增部門</button>
+    <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end;">
+      <button type="button" class="btn" onclick="document.getElementById('hrDeptModal').remove()">取消</button>
+      <button type="button" class="btn primary" onclick="hrSaveDepts()">儲存</button></div></div>`;
+}
+function hrDeptMove(i,d){ const j=i+d; if(j<0||j>=hrDeptDraft.length) return; [hrDeptDraft[i],hrDeptDraft[j]]=[hrDeptDraft[j],hrDeptDraft[i]]; hrRenderDeptModal(); }
+async function hrSaveDepts(){
+  const list = []; hrDeptDraft.map(x=>String(x||'').trim()).forEach(x=>{ if(x && !list.includes(x)) list.push(x); });
+  if(!list.length){ alert('至少要保留一個部門'); return; }
+  try{
+    await trackerDB.collection('hr_employees').doc('__options').set({dept:list});
+    hrDeptOptions = list;
+    const sel = document.getElementById('hr_f_dept');
+    if(sel){
+      const cur = sel.value;
+      const opts = ['', ...list]; if(cur && !opts.includes(cur)) opts.push(cur);
+      sel.innerHTML = opts.map(o=>`<option${o===cur?' selected':''}>${hrEsc(o)}</option>`).join('');
+    }
+    const m = document.getElementById('hrDeptModal'); if(m) m.remove();
+  }catch(err){ alert('儲存失敗：'+err.message); }
+}
 function hrBuildForm(e){
   e = e || {};
   const staffNames = (typeof trackerStaffList!=='undefined' ? trackerStaffList : []).map(s=>s.name);
@@ -12850,6 +12897,9 @@ function hrBuildForm(e){
     let ctl;
     if(f.sel==='staff'){
       ctl = `<select id="${id}"><option value="">（不對應／沒有業績）</option>${staffNames.map(n=>`<option value="${hrEsc(n)}"${n===val?' selected':''}>${hrEsc(n)}</option>`).join('')}</select>`;
+    } else if(f.k==='dept'){
+      const opts = ['', ...hrDeptOptions]; if(val && !opts.includes(val)) opts.push(val);
+      ctl = `<select id="${id}">${opts.map(o=>`<option${o===val?' selected':''}>${hrEsc(o)}</option>`).join('')}</select>`;
     } else if(f.o){
       ctl = `<select id="${id}">${f.o.map(o=>`<option${o===val?' selected':''}>${o}</option>`).join('')}</select>`;
     } else if(f.ta){
@@ -12857,7 +12907,8 @@ function hrBuildForm(e){
     } else {
       ctl = `<input id="${id}" type="${f.t||'text'}" value="${hrEsc(val)}"${f.ro?' readonly':''}${f.k==='birth'||f.k==='hire_date'||f.k==='leave_date'?' onchange="hrRecalcAuto()"':''}>`;
     }
-    html += `<div class="field${f.wide?' wide':''}"><label>${f.req?'<span style="color:#c00;">*</span>':''}${f.l}</label>${ctl}</div>`;
+    const editBtn = f.k==='dept' ? ' <a href="#" onclick="hrEditDepts();return false;" style="font-size:12px;margin-left:6px;">✎ 編輯選項</a>' : '';
+    html += `<div class="field${f.wide?' wide':''}"><label>${f.req?'<span style="color:#c00;">*</span>':''}${f.l}${editBtn}</label>${ctl}</div>`;
   });
   flush();
   document.getElementById('hrFormBody').innerHTML = html;
