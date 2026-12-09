@@ -3246,6 +3246,64 @@ function gbActivateDocgen(){
   gbSyncMainNav();
 })();
 
+/* ---------- 瀏覽器「上一頁／下一頁」支援 ----------
+   系統是單一頁面，原本每次切換功能都不會留下瀏覽紀錄，按「上一頁」就直接離開網站。
+   這裡用 MutationObserver 監看「目前作用中的功能與分頁」，每次變動就記一筆瀏覽紀錄（網址 # 後面），
+   按上一頁／下一頁時再把畫面切回去。不改動原本任何一個按鈕的程式，風險最低。 */
+(function gbInitHistory(){
+  let restoring = false, lastKey = null, timer = null;
+  const snap = ()=>{
+    const pn = document.querySelector('.panel.active'); if(!pn) return null;
+    const key = pn.id.replace(/^panel-/, '');
+    const o = {panel:key};
+    if(GB_DOCGEN_PANEL_IDS.includes(key)){ const c = document.querySelector('.cat-btn.active'); o.cat = c ? c.dataset.cat : null; }
+    else { const t = pn.querySelector('[data-tab].active'); o.tab = t ? t.dataset.tab : null; }
+    return o;
+  };
+  const keyOf = o=>JSON.stringify(o);
+  const hashOf = o=>'#'+o.panel+(o.tab?'/'+o.tab:'');
+  const visible = el=>el && el.offsetParent!==null;
+  function apply(o){
+    if(!o || !o.panel) return;
+    try{
+      if(GB_DOCGEN_PANEL_IDS.includes(o.panel)){
+        const curP = document.querySelector('.panel.active');
+        if(!curP || !GB_DOCGEN_PANEL_IDS.includes(curP.id.replace(/^panel-/,''))) gbActivateDocgen();
+        const cat = o.cat && document.querySelector('.cat-btn[data-cat="'+o.cat+'"]');
+        if(cat && !cat.classList.contains('active')) cat.click();
+        const tb = Array.from(document.querySelectorAll('.tab-btn[data-tab="'+o.panel+'"]')).find(visible);
+        if(tb) tb.click();
+        else { const cur = document.querySelector('.panel.active'); if(!cur || cur.id!=='panel-'+o.panel){ const t2 = document.querySelector('.tab-btn[data-tab="form"]'); if(t2 && visible(t2)) t2.click(); } }
+      }else{
+        const nav = document.querySelector('.main-nav-btn[data-module="'+o.panel+'"]');
+        if(!nav || nav.style.display==='none') return;
+        const cur = document.querySelector('.panel.active');
+        if(!cur || cur.id!=='panel-'+o.panel) nav.click();
+        if(o.tab){ const tb = document.querySelector('#panel-'+o.panel+' [data-tab="'+o.tab+'"]'); if(tb && !tb.classList.contains('active') && visible(tb)) tb.click(); }
+      }
+    }catch(e){ console.warn('history restore failed', e); }
+  }
+  function onChange(){
+    if(restoring) return;
+    clearTimeout(timer);
+    timer = setTimeout(()=>{
+      const o = snap(); if(!o) return;
+      const k = keyOf(o); if(k===lastKey) return;
+      lastKey = k;
+      try{ history.pushState(o, '', hashOf(o)); }catch(e){}
+    }, 60);
+  }
+  window.addEventListener('popstate', ev=>{
+    const o = ev.state; if(!o || !o.panel) return;
+    restoring = true; lastKey = keyOf(o);
+    apply(o);
+    setTimeout(()=>{ restoring = false; lastKey = keyOf(snap()||o); }, 400);
+  });
+  const first = snap();
+  if(first){ lastKey = keyOf(first); try{ history.replaceState(first, '', hashOf(first)); }catch(e){} }
+  new MutationObserver(onChange).observe(document.body, {subtree:true, attributes:true, attributeFilter:['class']});
+})();
+
 /* ---------- 介面語言切換（中文／日本語）---------- */
 const GB_I18N = {
   ja: {
