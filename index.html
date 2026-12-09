@@ -2634,6 +2634,7 @@
       <div class="list-toolbar">
         <input type="text" id="pp-searchBox" placeholder="輸入物件編號、客戶編號、地址或客戶姓名搜尋">
         <button class="btn primary" onclick="openForm(null)">＋ 新增物件</button>
+        <button class="btn" id="pp-exportBtn" onclick="ppExportExcel()" style="display:none;">⬇ 匯出 Excel</button>
       </div>
       <div id="pp-filterBar" style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;margin:4px 0 14px;padding:12px;background:var(--pp-sub-bg);border:1px solid var(--pp-line);border-radius:var(--pp-radius);"></div>
       <div id="pp-listCount" style="font-size:12px;color:var(--pp-muted);margin-bottom:8px;"></div>
@@ -2699,6 +2700,7 @@
       <div class="list-toolbar">
         <input type="text" id="cc-searchBox" placeholder="輸入客戶編號、客戶姓名或地址搜尋">
         <button class="btn primary" onclick="ccOpenForm(null)">＋ 新增客戶</button>
+        <button class="btn" id="cc-exportBtn" onclick="ccExportExcel()" style="display:none;">⬇ 匯出 Excel</button>
       </div>
       <div id="cc-filterBar" style="display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;margin:4px 0 14px;padding:12px;background:var(--cc-sub-bg);border:1px solid var(--cc-line);border-radius:var(--cc-radius);"></div>
       <div id="cc-listCount" style="font-size:12px;color:var(--cc-muted);margin-bottom:8px;"></div>
@@ -7437,6 +7439,7 @@ function ppInit(){
   // 只有使用者實際點進「物件管理」（或其他需要用到這份資料的分頁）才會啟動。
   const settingsBtn = document.getElementById('ppSettingsTabBtn');
   if(settingsBtn) settingsBtn.style.display = ppCanManageAll() ? '' : 'none';
+  { const eb = document.getElementById('pp-exportBtn'); if(eb) eb.style.display = ppCanManageAll() ? '' : 'none'; }
 }
 let ppDataInited = false;
 function ppInitData(){
@@ -7652,6 +7655,38 @@ function ccClearFilters(){
   ccRenderList();
 }
 
+/* ---- 物件資料／客戶資料 匯出 Excel（所有欄位、所有筆數，不受目前搜尋／篩選影響）---- */
+async function glExportRecordsToExcel(title, fields, rows, computeFn, fileLabel){
+  if(typeof ExcelJS==='undefined'){ alert('Excel 元件還沒載入，請稍候再試'); return; }
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet(title);
+  const cols = fields.filter(f=>f.type!=='file' && f.type!=='image' && f.type!=='photo');
+  ws.addRow(cols.map(f=>f.label||f.id)).font = {bold:true};
+  rows.forEach(r=>{
+    ws.addRow(cols.map(f=>{
+      let v = f.type==='formula' ? (()=>{ try{ return computeFn(f, r); }catch(e){ return ''; } })() : r[f.id];
+      if(Array.isArray(v)) v = v.join('、');
+      if(v && typeof v==='object' && typeof v.toDate==='function') v = v.toDate().toISOString().slice(0,10);
+      else if(v && typeof v==='object') v = JSON.stringify(v);
+      return v==null ? '' : v;
+    }));
+  });
+  ws.views = [{state:'frozen', ySplit:1}];
+  ws.columns.forEach(c=>{ c.width = 16; });
+  const buf = await wb.xlsx.writeBuffer();
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([buf], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  link.download = `${fileLabel}-${new Date().toISOString().slice(0,10)}.xlsx`;
+  document.body.appendChild(link); link.click(); document.body.removeChild(link);
+}
+function ppExportExcel(){
+  const sorted = records.slice().sort((a,b)=>String(a.property_no||'').localeCompare(String(b.property_no||'')));
+  glExportRecordsToExcel('物件資料', fieldConfig, sorted, computeFormula, '物件資料匯出');
+}
+function ccExportExcel(){
+  const sorted = ccRecords.slice().sort((a,b)=>String(a.customer_no||'').localeCompare(String(b.customer_no||'')));
+  glExportRecordsToExcel('客戶資料', ccFieldConfig, sorted, ccComputeFormula, '客戶資料匯出');
+}
 function ccRenderList(){
   let listCols = ccFieldConfig.filter(f=>f.showInList);
   // 列表固定顯示「客戶簡稱」（排在客戶名稱後面），並且可以用客戶簡稱搜尋
@@ -8329,6 +8364,7 @@ function ccInit(){
   // 跟 ppInit() 一樣，這裡只做分頁按鈕顯示，資料監聽移到 ccInitData() 懶載入。
   const settingsBtn = document.getElementById('ccSettingsTabBtn');
   if(settingsBtn) settingsBtn.style.display = ccCanManageAll() ? '' : 'none';
+  { const eb = document.getElementById('cc-exportBtn'); if(eb) eb.style.display = ccCanManageAll() ? '' : 'none'; }
 }
 let ccDataInited = false;
 function ccInitData(){
