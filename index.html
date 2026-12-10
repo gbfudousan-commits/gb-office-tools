@@ -13541,7 +13541,7 @@ async function pfResetRule(){
       me.live = !!l.exists;
       me.liveKind = l.exists ? l.data().kind : '';
       me.ready = true;
-      if(cur===me) render();
+      if(cur===me){ render(); fillMain(); }
     }catch(err){
       console.error(err);
       if(cur===me) el.innerHTML = '<h3>🌐 官網刊登</h3><p class="lst-hint">讀取失敗：'+esc(err.message)+'</p>';
@@ -13582,7 +13582,7 @@ async function pfResetRule(){
       }catch(err){ console.error(err); toast('清空失敗', true); alert('清空沒有完成，請再按一次。\n'+err.message); }
     };
     el.querySelectorAll('[data-lst]').forEach(x=>{
-      const save = ()=>{ cur.dirty = true; cur.data[x.dataset.lst] = x.type==='checkbox' ? x.checked : x.value; };
+      const save = ()=>{ cur.dirty = true; cur.touched = true; cur.data[x.dataset.lst] = x.type==='checkbox' ? x.checked : x.value; };
       x.addEventListener('input', save); x.addEventListener('change', save);
     });
     el.querySelectorAll('[data-lst-file]').forEach(x=>x.addEventListener('change', ()=>addFiles(x.files, x.dataset.lstFile==='plan')));
@@ -13668,6 +13668,46 @@ async function pfResetRule(){
     }
   }
 
+  /* ---- 兩邊欄位互相帶入，不用打兩次：只補「空白或 0」的欄位，不會蓋掉原本填好的資料 ---- */
+  const toNum = v => { const t = String(v==null?'':v).replace(/[,，\s円¥㎡]/g,''); const m = /^(\d+(?:\.\d+)?)(万)?$/.exec(t); return m ? Number(m[1])*(m[2]?10000:1) : 0; };
+  const MAP = [ // [刊登欄位, 物件資料欄位名稱, 轉換]
+    ['size','床面積', v=>toNum(v)||''],
+    ['built','築年', v=>(/(?:19|20)\d{2}/.exec(v)||[''])[0]],
+    ['price','租金', (v,d)=>d.kind==='rent' ? (toNum(v)||'') : ''],
+    ['mgmtFee','共益費', v=>toNum(v)||''],
+    ['type','物件類型', v=>v]
+  ];
+  function mainInput(label){
+    const f = fieldConfig.find(x=>x.label===label) || fieldConfig.find(x=>String(x.label||'').includes(label));
+    return f ? document.querySelector('#pp-formSections [data-fid="'+f.id+'"]') : null;
+  }
+  const isBlank = v => String(v).trim()==='' || Number(v)===0;
+  function fillMain(only){
+    if(!cur) return;
+    MAP.forEach(([key,label,conv])=>{
+      if(only && key!==only && !(only==='kind' && key==='price')) return;
+      const el = mainInput(label);
+      if(!el || el.disabled || el.readOnly) return;
+      if(!isBlank(el.value) && el.value!==el.dataset.lstAuto) return; // 手動填的，不動
+      let v = String(conv(String(cur.data[key]||'').trim(), cur.data));
+      if(el.tagName==='SELECT'){ const o = Array.from(el.options).find(o=>o.value && (v===o.value || v===o.value+'て')); v = o ? o.value : ''; }
+      if(!v){ if(el.dataset.lstAuto && el.value===el.dataset.lstAuto){ el.value = el.type==='number' ? 0 : ''; delete el.dataset.lstAuto; } return; }
+      el.value = v; el.dataset.lstAuto = el.value;
+      el.dispatchEvent(new Event('input', {bubbles:true})); // 投報率等公式跟著重算
+    });
+  }
+  document.addEventListener('change', e=>{
+    const el = e.target;
+    if(!cur || !cur.ready || !el.closest) return;
+    if(el.closest('#pp-listingBox') && el.dataset.lst){ cur.data[el.dataset.lst] = el.type==='checkbox' ? el.checked : el.value; fillMain(el.dataset.lst); return; }
+    if(!el.closest('#pp-formSections') || !el.dataset.fid) return;
+    MAP.forEach(([key,label])=>{
+      if(mainInput(label)!==el || isBlank(el.value) || (key==='price' && cur.data.kind!=='rent')) return;
+      const to = document.querySelector('#pp-listingBox [data-lst="'+key+'"]');
+      if(to && !to.value.trim()){ to.value = el.value; cur.data[key] = el.value; cur.dirty = true; }
+    });
+  });
+
   /* 按「儲存」之後自動處理官網：勾了募集中／販売中且資料齊全就上架（或更新），否則下架 */
   async function sync(oldRec, rec, me){
     const oldNo = recNo(oldRec), no = recNo(rec), moved = oldNo!==no;
@@ -13693,7 +13733,7 @@ async function pfResetRule(){
     if(kinds.length && !kinds.includes(d.kind)){ d.kind = kinds[0]; mine.dirty = true; }
     const rent = byLabel(rec,'租金');
     if(d.kind==='rent' && Number(rent)>0 && Number(rent)!==Number(byLabel(oldRec,'租金'))){ d.price = String(rent); mine.dirty = true; }
-    const started = mine.photos.length>0 || !!String(d.title||'').trim();
+    const started = mine.photos.length>0 || !!String(d.title||'').trim() || !!mine.touched;
     if(started && (mine.dirty || moved)){
       toast('官網資料儲存中，請不要關閉網頁…');
       await saveDraft(no, mine);
