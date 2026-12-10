@@ -13569,7 +13569,18 @@ async function pfResetRule(){
       <div class="lst-thumbs">${cur.photos.map((p,i)=>`<div class="lst-thumb"><img src="${p.data}" alt="">${p.plan?'間取圖':'照片'}<br>
         ${p.plan?'':`<button type="button" data-lst-cover="${i}">設為封面</button>`}<button type="button" data-lst-del="${i}">刪除</button></div>`).join('')}</div>
       <label style="font-size:13px;"><input type="checkbox" data-lst="hidden" ${d.hidden?'checked':''}> 這個案子先不要放官網（例如屋主還沒同意）</label>
-      <div class="form-actions"><button type="button" class="btn primary" onclick="saveForm()">儲存</button></div>`;
+      <div class="form-actions"><button type="button" class="btn primary" onclick="saveForm()">儲存</button><button type="button" class="btn danger" data-lst-wipe>🗑 清空刊登資料</button></div>`;
+    el.querySelector('[data-lst-wipe]').onclick = async ()=>{
+      const me = cur;
+      if(!confirm('要清空物件 '+me.no+' 的刊登資料嗎？\n照片、間取圖、填寫的內容會全部刪除，官網也會下架，無法復原。\n（物件資料本身不受影響）')) return;
+      try{
+        toast('清空中，請不要關閉網頁…');
+        await wipe(me.no);
+        notifLog('pp','update', me.no+'　清空官網刊登資料');
+        toast('✓ 刊登資料已清空');
+        if(cur===me) load(editingIndex);
+      }catch(err){ console.error(err); toast('清空失敗', true); alert('清空沒有完成，請再按一次。\n'+err.message); }
+    };
     el.querySelectorAll('[data-lst]').forEach(x=>{
       const save = ()=>{ cur.dirty = true; cur.data[x.dataset.lst] = x.type==='checkbox' ? x.checked : x.value; };
       x.addEventListener('input', save); x.addEventListener('change', save);
@@ -13648,6 +13659,15 @@ async function pfResetRule(){
     await liveRef(no).set(Object.assign(fieldsOf(me.data), {cover, photoCount:me.photos.length, updatedAt:Date.now()}));
   }
 
+  /* 官網那份和草稿一起刪乾淨（先刪官網，客人馬上看不到） */
+  async function wipe(no){
+    for(const ref of [liveRef(no), draftRef(no)]){
+      await ref.delete();
+      const ps = await ref.collection('photos').get();
+      for(const doc of ps.docs) await doc.ref.delete();
+    }
+  }
+
   /* 按「儲存」之後自動處理官網：勾了募集中／販売中且資料齊全就上架（或更新），否則下架 */
   async function sync(oldRec, rec, me){
     const oldNo = recNo(oldRec), no = recNo(rec), moved = oldNo!==no;
@@ -13657,6 +13677,17 @@ async function pfResetRule(){
       const snap = await liveRef(oldNo).get();
       if(snap.exists && (moved || !kinds.includes(snap.data().kind))){ await takeDown(oldNo); notifLog('pp','update', oldNo+'　已自動從官網下架'); toast('已從官網下架'); }
       return;
+    }
+    // 從募集中／販売中改成其他（例如成約）：問要不要整個清掉，省資料庫空間
+    if(!kinds.length && usageKinds(oldRec).length && (mine.live || mine.photos.length)){
+      if(confirm('這個物件已經不是募集中／販売中。\n\n按「確定」：官網下架，刊登照片和資料全部清空（無法復原）\n按「取消」：只下架，保留照片，下次招租可以直接用')){
+        toast('清空中，請不要關閉網頁…');
+        await wipe(oldNo);
+        if(moved) await wipe(no);
+        notifLog('pp','update', no+'　下架並清空官網刊登資料');
+        toast('✓ 已下架，刊登資料已清空');
+        return;
+      }
     }
     const d = mine.data;
     if(kinds.length && !kinds.includes(d.kind)){ d.kind = kinds[0]; mine.dirty = true; }
