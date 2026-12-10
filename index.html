@@ -204,8 +204,9 @@
   .rent-list .item{margin-left:2px;}
   .rent-equip{font-size:9.6px;line-height:1.75;flex:0 0 auto;overflow:hidden;}
   .rent-equip .tag{display:inline-block;margin-right:7px;}
-  .rent-photos{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:4px;flex:1;overflow:hidden;min-height:0;}
-  .rent-photos img{width:100%;height:100%;object-fit:cover;border-radius:2px;}
+  .rent-photos{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(0,1fr);gap:4px;flex:1;overflow:hidden;min-height:0;}
+  .rent-photos .rp-cell{position:relative;overflow:hidden;min-width:0;min-height:0;border-radius:2px;}
+  .rent-photos .rp-cell img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;}
 
   /* ---- ④⑤⑥ shared document styles ---- */
   .doc-banner{background:var(--navy-dark);color:#fff;padding:14px 24px;border-radius:4px;display:flex;align-items:center;gap:16px;margin-bottom:14px;}
@@ -3989,16 +3990,13 @@ function flyerSelectLayout(val, el){
 }
 
 function openFlyerLayoutModal(){
-  if(document.getElementById('txn_mode').value === '賃貸'){
-    generateAll();
-    return;
-  }
+  const isRental = document.getElementById('txn_mode').value === '賃貸';
   let overlay = document.getElementById('flyerLayoutOverlay');
   if(overlay) overlay.remove();
   overlay = document.createElement('div');
   overlay.className = 'menu-modal-overlay';
   overlay.id = 'flyerLayoutOverlay';
-  overlay.innerHTML = flyerLayoutModalHtml();
+  overlay.innerHTML = isRental ? rentalLayoutModalHtml() : flyerLayoutModalHtml();
   overlay.addEventListener('click', (ev)=>{ if(ev.target === overlay) overlay.remove(); });
   document.body.appendChild(overlay);
 }
@@ -4190,6 +4188,50 @@ function generateAll(){
 
 /* ---------- 一般媒介契約約款 全文（固定条項） ---------- */
 /* ---------- RENTAL FLYER (FOR RENT) ---------- */
+/* ---------- 賃貸：写真レイアウト（6/10/12/16枚） ---------- */
+let rentalPhotoLayout = '10';
+const RENTAL_LAYOUTS = {'6':{cols:2,rows:3},'10':{cols:2,rows:5},'12':{cols:3,rows:4},'16':{cols:4,rows:4}};
+function buildRentalPhotos(layout){
+  const L = RENTAL_LAYOUTS[layout] || RENTAL_LAYOUTS['10'];
+  const n = L.cols * L.rows;
+  const list = photoStore.slice(0,n);
+  const cells = list.length
+    ? list.map(s=>`<div class="rp-cell"><img src="${s}"></div>`).join('')
+    : `<div style="display:flex;align-items:center;justify-content:center;color:#aaa;font-size:11px;grid-column:1/-1;">写真未アップロード</div>`;
+  return `<div class="rent-photos" style="grid-template-columns:repeat(${L.cols},minmax(0,1fr));grid-template-rows:repeat(${L.rows},minmax(0,1fr));">${cells}</div>`;
+}
+function rentalLayoutDiagram(kind){
+  const L = RENTAL_LAYOUTS[kind];
+  const cells = Array.from({length:L.cols*L.rows},(_,i)=>`<div class="fld-photo">${i+1}</div>`).join('');
+  return `<div style="display:grid;flex:1;gap:2px;grid-template-columns:repeat(${L.cols},1fr);grid-template-rows:repeat(${L.rows},1fr);min-height:0;">${cells}</div>`;
+}
+function rentalLayoutModalHtml(){
+  const count = photoStore.length;
+  const opt = (val) => `
+    <label class="flyer-layout-option${rentalPhotoLayout===val?' selected':''}" style="width:150px;">
+      <input type="radio" name="flyerLayoutRadio" value="${val}" ${rentalPhotoLayout===val?'checked':''} onchange="rentalSelectLayout('${val}',this)">
+      <div class="flyer-layout-preview" style="height:150px;">${rentalLayoutDiagram(val)}</div>
+      <div class="flyer-layout-label">写真${val}枚（${RENTAL_LAYOUTS[val].cols}列）</div>
+    </label>`;
+  return `
+    <div class="menu-modal-box" style="width:min(760px,96vw);">
+      <h3>物件資料出力（賃貸）</h3>
+      <p class="menu-modal-hint">目前已上傳 <b>${count}</b> 張照片。請選擇右側的照片版面（照片超過所選張數時，只會放前面的照片；張數越多，每張越小）：</p>
+      <div style="display:flex;gap:14px;flex-wrap:wrap;justify-content:center;margin:10px 0 6px;">
+        ${opt('6')}${opt('10')}${opt('12')}${opt('16')}
+      </div>
+      <div style="display:flex;gap:8px;margin-top:14px;">
+        <button class="btn primary" style="flex:1;" onclick="document.getElementById('flyerLayoutOverlay').remove();generateAll();">產生資料</button>
+        <button class="menu-modal-close" style="flex:1;margin-top:0;" onclick="document.getElementById('flyerLayoutOverlay').remove()">取消</button>
+      </div>
+    </div>`;
+}
+function rentalSelectLayout(val, el){
+  rentalPhotoLayout = val;
+  document.querySelectorAll('.flyer-layout-option').forEach(o=>o.classList.remove('selected'));
+  if(el) el.closest('.flyer-layout-option').classList.add('selected');
+}
+
 function generateRentalFlyer(){
   const traffic = collectLines('r_traffic_list');
   const shokihiFixed = [
@@ -4246,11 +4288,7 @@ function generateRentalFlyer(){
 
   const lifeBlock = life.length ? `<div class="rent-list"><b style="color:var(--navy-dark);">LIFE INFORMATION</b>${life.map(n=>`<div class="item">●${n.name}・・・徒歩${n.min}分(約${n.m}m)</div>`).join('')}</div>` : '';
 
-  const photosBlock = `
-    <div class="rent-photos">
-      ${photoStore.length?photoStore.slice(0,10).map(s=>`<img src="${s}">`).join(''):'<div style="display:flex;align-items:center;justify-content:center;color:#aaa;font-size:11px;grid-column:1/3;">写真未アップロード</div>'}
-    </div>
-  `;
+  const photosBlock = buildRentalPhotos(rentalPhotoLayout);
 
   document.getElementById('flyerOutput').innerHTML = `
     ${banner}
