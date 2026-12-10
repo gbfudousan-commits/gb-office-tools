@@ -7326,6 +7326,7 @@ async function saveForm(){
       }
       notifLog('pp', ppNotifAction, detail);
     }
+    if(window.gbListingAfterSave) gbListingAfterSave(ppOldRec, rec);
     ppBackAfterForm();
   }catch(err){
     console.error(err);
@@ -12003,7 +12004,7 @@ function mrRptAddPageImage(doc, canvas, pageWmm, pageHmm){
   doc.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', offsetX, 0, renderW, renderH);
 }
 /* ==== 向量文字版 PDF（方案 B）：直接把文字寫進 PDF，放大不糊；字型載入失敗時自動退回舊的截圖版 ==== */
-const MR_PDF_FONT_FILES = { normal:'fonts/GBReportSans-Regular.ttf', bold:'fonts/GBReportSans-Bold.ttf' };
+const MR_PDF_FONT_FILES = { normal:'fonts/GBReportSans-Regular.ttf?v=2', bold:'fonts/GBReportSans-Bold.ttf?v=2' };
 const MR_PDF_PT = 25.4/72; // 1pt = 0.3528mm（字級、行距、邊距都照 pdf_builder.py 的 pt 數值）
 const MR_PDF_C = {
   dark:'#333333', lightGrey:'#f2f2f2', rowAlt:'#f7f6f2', border:'#d8d8d8', incomeBar:'#3f8f5f', expenseBar:'#b5493f',
@@ -12044,7 +12045,7 @@ function mrPdfHex(doc, kind, hex){
 }
 /* 設定字型後量寬（mm） */
 function mrPdfSan(doc, str){
-  str = String(str==null?'':str);
+  str = String(str==null?'':str).replace(/𠮷/g,'\uE000');
   let map;
   try{ map = doc.getFont('GBSans','normal').metadata.cmap.unicode.codeMap; }catch(e){ return str; }
   let out = '';
@@ -13465,6 +13466,247 @@ async function pfResetRule(){
   catch(err){ alert('失敗：'+err.message); }
 }
 
+</script>
+<!-- ============ 官網刊登（物件資料 → gbhouse.co） ============ -->
+<style>
+#pp-listingBox{margin-top:18px;}
+#pp-listingBox h3{margin:0 0 4px;font-size:16px;color:#0b7ea3;}
+#pp-listingBox .lst-state{font-size:13px;font-weight:700;margin:6px 0 12px;}
+#pp-listingBox .lst-hint{font-size:12px;color:#777;margin:0 0 10px;}
+#pp-listingBox textarea{width:100%;min-height:70px;box-sizing:border-box;}
+#pp-listingBox .lst-thumbs{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px;}
+#pp-listingBox .lst-thumb{width:130px;border:1px solid #ddd;border-radius:6px;padding:4px;text-align:center;font-size:11px;}
+#pp-listingBox .lst-thumb img{width:100%;height:90px;object-fit:cover;display:block;margin-bottom:4px;}
+#pp-listingBox .lst-thumb button{font-size:11px;margin:0 2px;cursor:pointer;}
+</style>
+<script>
+(function(){
+  const F = [ // [id, 標籤, 提示, 必填]
+    ['title','官網標題','例：春木駅 5LDK 一戸建',1],
+    ['price','租金（円／月）或售價（万円）','招租填 70000；販賣填 1280',1],
+    ['area','公開地區（不要寫門牌）','例：大阪府岸和田市松風町',1],
+    ['type','物件種類','例：貸家、中古マンション',1],
+    ['station','交通（路線・車站）','例：南海本線 春木駅',1],
+    ['walk','徒步分鐘','例：16',1],
+    ['layout','間取り','例：5LDK',1],
+    ['size','面積（㎡）','例：105.64',1],
+    ['built','築年月','例：1966年3月',1],
+    ['structure','構造・階建','例：木・軽量鉄骨造 2階建',0],
+    ['mgmtFee','管理費・共益費','例：無、5,000円',0],
+    ['deposit','敷金／礼金','例：敷金 無／礼金 1ヶ月',0],
+    ['parking','駐車場','例：あり',0],
+    ['status','現況','例：空室',0],
+    ['moveIn','入居・引渡時期','例：相談',0],
+    ['period','契約期間','例：2年',0]
+  ];
+  let cur = null; // {no, data, photos:[{data,plan}], live, loaded, dirty, busy}
+  const $id = id => document.getElementById(id);
+  const esc = v => String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const draftRef = no => trackerDB.collection('listing_drafts').doc(no);
+  const liveRef = no => trackerDB.collection('public_listings').doc(no);
+
+  function recNo(rec){ const s = fieldConfig.find(f=>f.type==='serial'); return String((rec && rec[s ? s.id : 'property_no']) || ''); }
+  function byLabel(rec, word){ const f = fieldConfig.find(x=>String(x.label||'').includes(word)); return f ? rec[f.id] : ''; }
+  function usageKinds(rec){
+    const v = byLabel(rec,'利用型態'); const a = Array.isArray(v) ? v : (v ? [v] : []);
+    const out = []; if(a.includes('募集中')) out.push('rent'); if(a.includes('販売中')) out.push('sale'); return out;
+  }
+  function prefill(rec){
+    const town = String(rec.address || byLabel(rec,'物件地址') || '').split(/[0-9０-９]/)[0].replace(/[\-－ー丁番\s]+$/,'');
+    const num = v => (Number(v)>0 ? String(v) : '');
+    return { kind: usageKinds(rec)[0] || 'rent', area: town, type: byLabel(rec,'物件類型') || '', price: num(byLabel(rec,'租金')),
+             size: num(byLabel(rec,'床面積')), built: num(byLabel(rec,'築年')), torihiki:'', note:'', hidden:false };
+  }
+
+  function box(){
+    let el = $id('pp-listingBox');
+    if(!el){ el = document.createElement('div'); el.id = 'pp-listingBox'; el.className = 'card'; $id('pp-panel-form').appendChild(el); }
+    return el;
+  }
+
+  async function load(idx){
+    const el = box();
+    const rec = idx===null ? null : records[idx];
+    const no = rec ? recNo(rec) : '';
+    if(!no){ cur = null; el.innerHTML = '<h3>🌐 官網刊登</h3><p class="lst-hint">新物件請先按「儲存」，再打開它就可以刊登。</p>'; return; }
+    const me = cur = {no, rec, data:prefill(rec), photos:[], live:false, liveKind:'', ready:false, dirty:false};
+    el.innerHTML = '<h3>🌐 官網刊登</h3><p class="lst-hint">讀取中…</p>';
+    try{
+      const [d, l] = await Promise.all([draftRef(no).get(), liveRef(no).get()]);
+      if(d.exists){
+        Object.assign(me.data, d.data());
+        const ps = await draftRef(no).collection('photos').get();
+        me.photos = ps.docs.map(x=>x.data()).sort((a,b)=>a.order-b.order);
+      }
+      me.live = !!l.exists;
+      me.liveKind = l.exists ? l.data().kind : '';
+      me.ready = true;
+      if(cur===me) render();
+    }catch(err){
+      console.error(err);
+      if(cur===me) el.innerHTML = '<h3>🌐 官網刊登</h3><p class="lst-hint">讀取失敗：'+esc(err.message)+'</p>';
+    }
+  }
+
+  function render(){
+    const d = cur.data, el = box();
+    const opt = (v,label,sel) => `<option value="${v}" ${v===sel?'selected':''}>${label}</option>`;
+    el.innerHTML = `
+      <h3>🌐 官網刊登</h3>
+      <p class="lst-hint">「利用型態」勾了募集中／販売中，這一區必填項目（*）填齊後按「儲存」，就會自動上官網；取消勾選再儲存就下架。只有這一區的內容會公開，屋主姓名、完整地址欄、密碼、餘額都不會送出去。</p>
+      <div class="lst-state" style="color:${cur.live?'#1e8a4c':'#999'};">${cur.live?'● 目前刊登中':'○ 目前沒有刊登'}</div>
+      <div class="form-grid">
+        <div class="field"><label>兩個都勾選時，官網顯示為</label><select data-lst="kind">${opt('rent','招租中',d.kind)}${opt('sale','販賣中',d.kind)}</select></div>
+        <div class="field"><label>取引態様 *</label><select data-lst="torihiki">${opt('','請選擇',d.torihiki)}${['貸主','売主','代理','仲介（媒介）'].map(v=>opt(v,v,d.torihiki)).join('')}</select></div>
+        ${F.map(([id,label,ph,req])=>`<div class="field"><label>${label}${req?' *':''}</label><input data-lst="${id}" value="${esc(d[id])}" placeholder="${esc(ph)}"></div>`).join('')}
+      </div>
+      <div class="field"><label>備考（火災保險、保證料等；販賣案請寫土地面積、土地權利、用途地域）</label><textarea data-lst="note">${esc(d.note)}</textarea></div>
+      <div class="form-grid" style="margin-top:12px;">
+        <div class="field"><label>照片（可一次選多張，最多 15 張）</label><input type="file" accept="image/*" multiple data-lst-file="photo"></div>
+        <div class="field"><label>間取圖（最多 3 張）</label><input type="file" accept="image/*" multiple data-lst-file="plan"></div>
+      </div>
+      <p class="lst-hint">第一張照片是官網封面。請不要上傳整張圖紙（下方有廣告料、手數料分配）。</p>
+      <div class="lst-thumbs">${cur.photos.map((p,i)=>`<div class="lst-thumb"><img src="${p.data}" alt="">${p.plan?'間取圖':'照片'}<br>
+        ${p.plan?'':`<button type="button" data-lst-cover="${i}">設為封面</button>`}<button type="button" data-lst-del="${i}">刪除</button></div>`).join('')}</div>
+      <label style="font-size:13px;"><input type="checkbox" data-lst="hidden" ${d.hidden?'checked':''}> 這個案子先不要放官網（例如屋主還沒同意）</label>
+      <div class="form-actions"><button type="button" class="btn primary" onclick="saveForm()">儲存</button></div>`;
+    el.querySelectorAll('[data-lst]').forEach(x=>{
+      const save = ()=>{ cur.dirty = true; cur.data[x.dataset.lst] = x.type==='checkbox' ? x.checked : x.value; };
+      x.addEventListener('input', save); x.addEventListener('change', save);
+    });
+    el.querySelectorAll('[data-lst-file]').forEach(x=>x.addEventListener('change', ()=>addFiles(x.files, x.dataset.lstFile==='plan')));
+    el.querySelectorAll('[data-lst-del]').forEach(x=>x.onclick = ()=>{ cur.photos.splice(Number(x.dataset.lstDel),1); cur.dirty = true; render(); });
+    el.querySelectorAll('[data-lst-cover]').forEach(x=>x.onclick = ()=>{ const [p] = cur.photos.splice(Number(x.dataset.lstCover),1); cur.photos.unshift(p); cur.dirty = true; render(); });
+  }
+
+  const readFile = file => new Promise(res=>{ const r = new FileReader(); r.onload = ()=>res(r.result); r.onerror = ()=>res(null); r.readAsDataURL(file); });
+  /* 壓縮到單張約 600KB 以下（資料庫單筆上限 1MB） */
+  async function shrink(url, maxDim, limit){
+    let dim = maxDim, out = null;
+    for(let i=0;i<5;i++){
+      out = await resizeImage(url, dim);
+      if(!out) return null;
+      if(out.length <= limit) return out;
+      dim = Math.round(dim*0.75);
+    }
+    return out.length <= 900000 ? out : null;
+  }
+  async function addFiles(files, plan){
+    const me = cur, failed = [];
+    for(const file of Array.from(files)){
+      const n = me.photos.filter(p=>!!p.plan===plan).length;
+      if(n >= (plan?3:15)){ failed.push(file.name+'（超過張數上限）'); continue; }
+      const url = await readFile(file);
+      const data = url && await shrink(url, 1280, 400000);
+      if(data && data.startsWith('data:image/')) { me.photos.push({data, plan}); me.dirty = true; }
+      else failed.push(file.name+'（讀不出來，iPhone 的 HEIC 請先轉成 JPG）');
+    }
+    me.photos.sort((a,b)=>Number(!!a.plan)-Number(!!b.plan));
+    if(cur!==me) return;
+    render();
+    if(failed.length) alert('以下檔案沒有加入：\n'+failed.join('\n'));
+  }
+
+  async function writePhotos(ref, photos){
+    const old = await ref.collection('photos').get();
+    for(let i=0;i<photos.length;i++){
+      await ref.collection('photos').doc('p'+String(i).padStart(2,'0')).set({data:photos[i].data, plan:!!photos[i].plan, order:i});
+    }
+    for(const doc of old.docs){ if(Number(doc.id.slice(1)) >= photos.length) await doc.ref.delete(); }
+  }
+  async function takeDown(no){
+    const ref = liveRef(no);
+    const snap = await ref.get();
+    if(!snap.exists) return false;
+    await ref.delete(); // 先下架，再清照片
+    const ps = await ref.collection('photos').get();
+    for(const doc of ps.docs) await doc.ref.delete();
+    return true;
+  }
+
+  function toast(text, bad){
+    let t = $id('gb-lst-toast');
+    if(!t){ t = document.createElement('div'); t.id = 'gb-lst-toast'; t.style.cssText = 'position:fixed;right:18px;bottom:18px;z-index:9999;padding:10px 16px;border-radius:8px;color:#fff;font-size:13px;font-weight:700;'; document.body.appendChild(t); }
+    t.textContent = text; t.style.background = bad ? '#c0392b' : '#0b7ea3'; t.style.display = 'block';
+    clearTimeout(t._h); if(!text.endsWith('…')) t._h = setTimeout(()=>{ t.style.display = 'none'; }, 5000);
+  }
+  function missing(me){
+    const miss = F.filter(f=>f[3] && !String(me.data[f[0]]||'').trim()).map(f=>f[1]);
+    if(!me.data.torihiki) miss.push('取引態様');
+    if(!me.photos.some(p=>!p.plan)) miss.push('至少一張照片');
+    return miss;
+  }
+  const fieldsOf = d => { const o = {kind:d.kind, torihiki:d.torihiki||'', note:d.note||''}; F.forEach(f=>{ o[f[0]] = String(d[f[0]]||'').trim(); }); return o; };
+  async function saveDraft(no, me){
+    await writePhotos(draftRef(no), me.photos);
+    await draftRef(no).set(Object.assign(fieldsOf(me.data), {hidden:!!me.data.hidden, updatedAt:Date.now()}));
+  }
+  async function publish(no, me){
+    const first = me.photos.find(p=>!p.plan);
+    const cover = await shrink(first.data, 640, 120000);
+    await writePhotos(liveRef(no), me.photos);
+    await liveRef(no).set(Object.assign(fieldsOf(me.data), {cover, photoCount:me.photos.length, updatedAt:Date.now()}));
+  }
+
+  /* 按「儲存」之後自動處理官網：勾了募集中／販売中且資料齊全就上架（或更新），否則下架 */
+  async function sync(oldRec, rec, me){
+    const oldNo = recNo(oldRec), no = recNo(rec), moved = oldNo!==no;
+    const kinds = usageKinds(rec);
+    const mine = me && me.ready && me.no===oldNo ? me : null;
+    if(!mine){ // 刊登區還沒讀完：只做必要的下架
+      const snap = await liveRef(oldNo).get();
+      if(snap.exists && (moved || !kinds.includes(snap.data().kind))){ await takeDown(oldNo); notifLog('pp','update', oldNo+'　已自動從官網下架'); toast('已從官網下架'); }
+      return;
+    }
+    const d = mine.data;
+    if(kinds.length && !kinds.includes(d.kind)){ d.kind = kinds[0]; mine.dirty = true; }
+    const rent = byLabel(rec,'租金');
+    if(d.kind==='rent' && Number(rent)>0 && Number(rent)!==Number(byLabel(oldRec,'租金'))){ d.price = String(rent); mine.dirty = true; }
+    const started = mine.photos.length>0 || !!String(d.title||'').trim();
+    if(started && (mine.dirty || moved)){
+      toast('官網資料儲存中，請不要關閉網頁…');
+      await saveDraft(no, mine);
+    }
+    const show = kinds.length>0 && !d.hidden;
+    const miss = show ? missing(mine) : [];
+    if(mine.live && (moved || !show || miss.length)){
+      await takeDown(oldNo);
+      notifLog('pp','update', oldNo+'　已從官網下架');
+      if(!show) toast('✓ 已從官網下架');
+    }
+    if(moved){ // 編號改了：清掉舊編號的草稿，避免以後新物件沿用舊照片
+      const old = await draftRef(oldNo).collection('photos').get();
+      for(const doc of old.docs) await doc.ref.delete();
+      await draftRef(oldNo).delete();
+    }
+    if(!show) return;
+    if(miss.length){
+      const usageChanged = usageKinds(oldRec).join()!==kinds.join();
+      if(started || usageChanged){ toast(''); $id('gb-lst-toast').style.display='none'; alert('物件資料已儲存，但還不能上官網。\n「官網刊登」區還缺：'+miss.join('、')); }
+      return;
+    }
+    const first = !mine.live || moved;
+    if(first || mine.dirty || mine.liveKind!==d.kind){
+      toast('官網更新中，請不要關閉網頁…');
+      await publish(no, mine);
+      notifLog('pp','update', no+(first?'　刊登到官網（':'　更新官網內容（')+(d.kind==='rent'?'招租中':'販賣中')+'）');
+      toast(first?'✓ 已刊登到官網':'✓ 官網內容已更新');
+    }
+  }
+  window.gbListingAfterSave = async function(oldRec, rec){
+    if(!oldRec) return;
+    const me = cur;
+    try{ await sync(oldRec, rec, me); }
+    catch(err){
+      console.error(err);
+      toast('官網更新失敗', true);
+      alert('物件資料已儲存，但官網沒有更新成功。請重新打開這個物件再按一次「儲存」。\n'+err.message);
+    }
+  };
+
+  const baseOpen = openForm;
+  openForm = function(idx){ baseOpen(idx); load(idx); };
+})();
 </script>
 </body>
 </html>
