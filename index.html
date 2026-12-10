@@ -1258,6 +1258,9 @@
   #panel-ledger .gl-panel:not(#gl-panel-analysis){display:none !important;}
 }
 
+  /* 數字欄位：關閉上下箭頭，避免不小心滾動滑鼠滾輪或按上下鍵就改到金額 */
+  input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
+  input[type=number]{-moz-appearance:textfield;appearance:textfield;}
 </style>
 <style id="dynamicPageStyle"></style>
 </head>
@@ -2669,6 +2672,7 @@
       <div class="save-bar">
         <button class="btn primary" onclick="saveFieldSettings()">儲存變更</button>
         <span id="pp-saveStatusBar" class="save-status saved">✓ 已儲存</span>
+        <button type="button" class="btn small" onclick="gbOpenSettingsHistory('properties_field_config')">🕘 修改紀錄／還原</button>
       </div>
       <div id="pp-sectionsContainer"></div>
       <div class="add-section-bar">
@@ -2736,6 +2740,7 @@
       <div class="save-bar">
         <button class="btn primary" onclick="ccSaveFieldSettings()">儲存變更</button>
         <span id="cc-saveStatusBar" class="save-status saved">✓ 已儲存</span>
+        <button type="button" class="btn small" onclick="gbOpenSettingsHistory('customers_field_config')">🕘 修改紀錄／還原</button>
       </div>
       <div id="cc-sectionsContainer"></div>
       <div class="add-section-bar">
@@ -2812,6 +2817,7 @@
       <div class="save-bar">
         <button class="btn primary" onclick="mrSaveFieldSettings()">儲存變更</button>
         <span id="mr-saveStatusBar" class="save-status saved">✓ 已儲存</span>
+        <button type="button" class="btn small" onclick="gbOpenSettingsHistory('monthly_reports_field_config')">🕘 修改紀錄／還原</button>
       </div>
       <div id="mr-sectionsContainer"></div>
       <div class="add-section-bar">
@@ -3245,6 +3251,114 @@ function gbActivateDocgen(){
   document.querySelectorAll('.panel').forEach(p=> observer.observe(p, {attributes:true, attributeFilter:['class']}));
   gbSyncMainNav();
 })();
+
+/* =========================================================================
+   欄位設定「修改紀錄／還原」
+   每次儲存欄位設定前，先把「儲存前的舊版」另存一份（最多保留 40 版），
+   之後可以在欄位設定頁按「🕘 修改紀錄／還原」把整份設定還原到某一版。
+   舊版存在 settings 集合裡（文件名稱 hist__設定名__時間），索引在 hist_index__設定名。
+   ========================================================================= */
+const GB_HIST_MAX = 40;
+const GB_HIST_LABELS = {properties_field_config:'物件資料', customers_field_config:'客戶資料', monthly_reports_field_config:'月次報告書'};
+function gbCfgStats(d){
+  const fc = (d && d.fieldConfig) || [];
+  let opts = 0; fc.forEach(f=>{ if(Array.isArray(f.options)) opts += f.options.length; });
+  return {fields: fc.length, options: opts};
+}
+async function gbSettingsHistoryBackup(name){
+  try{
+    const ref = trackerDB.collection('settings').doc(name);
+    const snap = await ref.get();
+    if(!snap.exists) return;
+    const json = JSON.stringify(snap.data());
+    const idxRef = trackerDB.collection('settings').doc('hist_index__'+name);
+    const idxSnap = await idxRef.get();
+    let items = (idxSnap.exists && Array.isArray(idxSnap.data().items)) ? idxSnap.data().items : [];
+    if(items.length && items[0].hash===gbHash(json)) return; // 跟最新一版一樣，不重複存
+    const at = Date.now();
+    const id = 'hist__'+name+'__'+at;
+    const st = gbCfgStats(snap.data());
+    await trackerDB.collection('settings').doc(id).set({name, at, by:(trackerCurrentUser&&trackerCurrentUser.email)||'', payload:json});
+    items.unshift({id, at, by:(trackerCurrentUser&&trackerCurrentUser.email)||'', hash:gbHash(json), fields:st.fields, options:st.options});
+    const drop = items.splice(GB_HIST_MAX);
+    await idxRef.set({items});
+    for(const d of drop){ try{ await trackerDB.collection('settings').doc(d.id).delete(); }catch(e){} }
+  }catch(err){
+    console.warn('欄位設定備份失敗（不影響儲存）', err);
+  }
+}
+function gbHash(str){ let h=5381; for(let i=0;i<str.length;i++){ h=((h<<5)+h+str.charCodeAt(i))|0; } return String(h)+':'+str.length; }
+function gbHistEsc(t){ return String(t==null?'':t).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+async function gbOpenSettingsHistory(name){
+  let m = document.getElementById('gbHistModal');
+  if(!m){
+    m = document.createElement('div'); m.id = 'gbHistModal';
+    m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:9999;display:flex;align-items:center;justify-content:center;';
+    document.body.appendChild(m);
+  }
+  m.innerHTML = '<div style="background:#fff;border-radius:10px;padding:20px;width:min(640px,94vw);">讀取中…</div>';
+  try{
+    const [idxSnap, curSnap] = await Promise.all([
+      trackerDB.collection('settings').doc('hist_index__'+name).get(),
+      trackerDB.collection('settings').doc(name).get()
+    ]);
+    const items = (idxSnap.exists && idxSnap.data().items) || [];
+    const cur = curSnap.exists ? gbCfgStats(curSnap.data()) : {fields:0, options:0};
+    const fmt = t=>{ const d=new Date(t); return d.getFullYear()+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getDate()).padStart(2,'0')+' '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); };
+    m.innerHTML = `<div style="background:#fff;border-radius:10px;padding:20px;width:min(680px,94vw);max-height:85vh;overflow:auto;">
+      <h3 style="margin:0 0 6px;">${gbHistEsc(GB_HIST_LABELS[name]||name)}　欄位設定的修改紀錄</h3>
+      <div style="font-size:12.5px;color:#666;margin-bottom:10px;">目前：${cur.fields} 個欄位、${cur.options} 個下拉選項。每次儲存前的舊版都會留在這裡（最多 ${GB_HIST_MAX} 版）。<br>「還原」會把整份欄位設定換成那一版；換之前會先把現在這一版也存起來，所以可以再還原回來。</div>
+      ${items.length ? `<table class="list-table" style="width:100%;"><thead><tr><th>儲存前的版本時間</th><th>儲存的人</th><th>欄位數</th><th>選項數</th><th></th></tr></thead><tbody>
+        ${items.map(it=>`<tr><td>${fmt(it.at)}</td><td>${gbHistEsc(it.by)}</td><td>${it.fields}</td><td>${it.options}${it.options>cur.options?' <b style="color:#c0392b;">（比現在多 '+(it.options-cur.options)+'）</b>':''}</td>
+        <td style="white-space:nowrap;"><button class="btn small" onclick="gbHistPreview('${name}','${it.id}')">比較</button> <button class="btn small primary" onclick="gbHistRestore('${name}','${it.id}')">還原</button></td></tr>`).join('')}</tbody></table>` : '<div style="padding:14px;color:#888;">還沒有任何修改紀錄。之後每次儲存欄位設定，舊版就會自動留在這裡。</div>'}
+      <div id="gbHistDetail" style="margin-top:12px;font-size:13px;"></div>
+      <div style="margin-top:14px;text-align:right;"><button class="btn" onclick="document.getElementById('gbHistModal').remove()">關閉</button></div></div>`;
+  }catch(err){
+    m.innerHTML = `<div style="background:#fff;border-radius:10px;padding:20px;width:min(520px,94vw);">讀取修改紀錄失敗：${gbHistEsc(err.message)}<div style="margin-top:12px;text-align:right;"><button class="btn" onclick="document.getElementById('gbHistModal').remove()">關閉</button></div></div>`;
+  }
+}
+async function gbHistLoad(id){
+  const d = await trackerDB.collection('settings').doc(id).get();
+  if(!d.exists) throw new Error('找不到這一版的資料');
+  return JSON.parse(d.data().payload);
+}
+async function gbHistPreview(name, id){
+  const box = document.getElementById('gbHistDetail'); if(!box) return;
+  box.textContent = '比較中…';
+  try{
+    const [old, curSnap] = await Promise.all([gbHistLoad(id), trackerDB.collection('settings').doc(name).get()]);
+    const cur = curSnap.exists ? curSnap.data() : {fieldConfig:[]};
+    const curById = {}; (cur.fieldConfig||[]).forEach(f=>{ curById[f.id]=f; });
+    const lines = [];
+    (old.fieldConfig||[]).forEach(f=>{
+      const c = curById[f.id];
+      if(!c){ lines.push(`<li>欄位「${gbHistEsc(f.label||f.id)}」現在已經不存在</li>`); return; }
+      const miss = (f.options||[]).filter(o=>!(c.options||[]).includes(o));
+      if(miss.length) lines.push(`<li>欄位「${gbHistEsc(f.label||f.id)}」現在少了這些選項：${miss.map(gbHistEsc).join('、')}</li>`);
+    });
+    box.innerHTML = lines.length ? `<b>和目前相比，這一版多出的內容：</b><ul style="margin:6px 0 0 18px;">${lines.join('')}</ul>` : '和目前相比，這一版沒有多出任何欄位或選項。';
+  }catch(err){ box.textContent = '比較失敗：'+err.message; }
+}
+async function gbHistRestore(name, id){
+  if(!confirm('確定要把「'+(GB_HIST_LABELS[name]||name)+'」的欄位設定還原到這一版嗎？\n（還原前會先把現在這一版存起來）')) return;
+  try{
+    const old = await gbHistLoad(id);
+    await gbSettingsHistoryBackup(name);
+    await trackerDB.collection('settings').doc(name).set(old);
+    alert('已還原。欄位設定畫面會自動更新；如果沒變，請按 Ctrl+F5 重新整理。');
+    const m = document.getElementById('gbHistModal'); if(m) m.remove();
+  }catch(err){ alert('還原失敗：'+err.message); }
+}
+
+/* ---------- 數字欄位防誤改：滑鼠滾輪、鍵盤上下鍵都不會改變數字 ---------- */
+document.addEventListener('wheel', e=>{
+  const t = e.target;
+  if(t && t.tagName==='INPUT' && t.type==='number' && document.activeElement===t) t.blur(); // 取消焦點，滾輪就只會捲動頁面
+}, {passive:true});
+document.addEventListener('keydown', e=>{
+  const t = e.target;
+  if(t && t.tagName==='INPUT' && t.type==='number' && (e.key==='ArrowUp' || e.key==='ArrowDown')) e.preventDefault();
+}, true);
 
 /* ---------- 瀏覽器「上一頁／下一頁」支援 ----------
    系統是單一頁面，原本每次切換功能都不會留下瀏覽紀錄，按「上一頁」就直接離開網站。
@@ -7211,6 +7325,7 @@ async function saveFieldSettings(){
   }
   const el = document.getElementById('pp-saveStatusBar');
   try{
+    await gbSettingsHistoryBackup('properties_field_config');
     await trackerDB.collection('settings').doc('properties_field_config').set({sections, fieldConfig});
     settingsDirty = false;
     const now = new Date();
@@ -8202,6 +8317,7 @@ async function ccSaveFieldSettings(){
   }
   const el = document.getElementById('cc-saveStatusBar');
   try{
+    await gbSettingsHistoryBackup('customers_field_config');
     await trackerDB.collection('settings').doc('customers_field_config').set({sections: ccSections, fieldConfig: ccFieldConfig});
     ccSettingsDirty = false;
     const now = new Date();
@@ -9107,9 +9223,12 @@ function mrRenderSubtableCell(sectionId, rowIdx, col, val, readOnly){
     return `<span>${val || '—'}</span>`;
   }
   if(col.type==='select'){
+    // 已儲存的值如果不在目前的選項清單裡（例如選項後來被改掉），仍然顯示出來，避免看起來像「被刪掉」
+    const selOpts = (col.options||[]).slice();
+    if(val && !selOpts.includes(val)) selOpts.push(val);
     return `<select onchange="${onchange}">
       <option value=""></option>
-      ${(col.options||[]).map(o=>`<option value="${o}" ${o===val?'selected':''}>${o}</option>`).join('')}
+      ${selOpts.map(o=>`<option value="${o}" ${o===val?'selected':''}>${o}</option>`).join('')}
     </select>`;
   }
   if(col.type==='multiselect'){
@@ -9775,6 +9894,7 @@ async function mrSaveFieldSettings(){
   }
   const el = document.getElementById('mr-saveStatusBar');
   try{
+    await gbSettingsHistoryBackup('monthly_reports_field_config');
     await trackerDB.collection('settings').doc('monthly_reports_field_config').set({sections: mrSections, fieldConfig: mrFieldConfig});
     mrSettingsDirty = false;
     const now = new Date();
