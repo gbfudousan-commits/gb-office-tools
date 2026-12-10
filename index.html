@@ -13679,7 +13679,7 @@ async function pfResetRule(){
       for(const doc of old.docs) await doc.ref.delete();
       await draftRef(oldNo).delete();
     }
-    if(!show) return;
+    if(!show){ if(!mine.live) toast('✓ 草稿已儲存（沒有放上官網）'); return; }
     if(miss.length){
       const usageChanged = usageKinds(oldRec).join()!==kinds.join();
       if(started || usageChanged){ toast(''); $id('gb-lst-toast').style.display='none'; alert('物件資料已儲存，但還不能上官網。\n「官網刊登」區還缺：'+miss.join('、')); }
