@@ -2659,7 +2659,7 @@
       <div id="pp-formSections"></div>
       <div class="form-actions">
         <button class="btn primary" id="ppSaveFormBtn" onclick="saveForm()">儲存</button>
-        <button class="btn" onclick="ppBackAfterForm()">取消</button>
+         <button class="btn danger" id="ppDeleteFormBtn" onclick="ppDeleteProperty()" style="display:none;margin-left:auto;">刪除這筆物件</button>
       </div>
     </div>
   </section>
@@ -6778,7 +6778,34 @@ function ppFormAccessInfo(rec){
   return {readOnly:false, hideStaff:false}; // 所有員工皆可編輯、查看全部欄位
 }
 
-function openForm(idx){ editingIndex = idx; currentSubtableData = {}; renderForm(); switchTab('form'); }
+function openForm(idx){ editingIndex = idx; currentSubtableData = {}; renderForm(); switchTab('form'); const b = document.getElementById('ppDeleteFormBtn'); if(b) b.style.display = (idx!==null && ppCanManageAll()) ? '' : 'none'; }
+async function ppDeleteProperty(){
+  if(editingIndex===null) return;
+  if(!ppCanManageAll()){ alert('您沒有刪除物件資料的權限。'); return; }
+  const rec = records[editingIndex];
+  const serialField = fieldConfig.find(f=>f.type==='serial');
+  const docId = String(rec[serialField ? serialField.id : 'property_no']);
+  const label = docId + (rec.address ? '（'+rec.address+'）' : '');
+  let reportCount = 0, checked = true;
+  try{
+    const snap = await trackerDB.collection('monthly_reports').where('property_no','==',docId).get();
+    reportCount = snap.size;
+  }catch(err){ checked = false; }
+  let msg = '確定要刪除物件「'+label+'」嗎？這個動作沒辦法復原。';
+  if(!checked) msg = '⚠ 系統無法確認這個物件有沒有月次報告書（可能是你沒有月次報告書的權限）。\n\n' + msg;
+  else if(reportCount>0) msg = '⚠ 這個物件已經有 '+reportCount+' 份月次報告書！刪除物件後，那些報告書上的物件編號會對不到任何物件。\n\n' + msg;
+  if(!confirm(msg)) return;
+  if(reportCount>0 && !confirm('再確認一次：真的要刪除有 '+reportCount+' 份月次報告書的物件嗎？')) return;
+  try{
+    await trackerDB.collection('properties').doc(docId).delete();
+    notifLog('pp', 'delete', label);
+    currentSubtableData = {};
+    ppBackAfterForm();
+  }catch(err){
+    console.error(err);
+    alert('刪除失敗：' + err.message);
+  }
+}  
 function renderForm(){
   const rec = editingIndex===null ? {} : records[editingIndex];
   const access = ppFormAccessInfo(editingIndex===null ? null : rec);
