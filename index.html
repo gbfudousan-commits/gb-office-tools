@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>物件資料・媒介契約書 生成工具</title>
 <meta name="robots" content="noindex, nofollow">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -1262,6 +1263,44 @@
   /* 數字欄位：關閉上下箭頭，避免不小心滾動滑鼠滾輪或按上下鍵就改到金額 */
   input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
   input[type=number]{-moz-appearance:textfield;appearance:textfield;}
+/* ============ 手機版（App 風格）：螢幕寬度 768px 以下才生效，電腦版不受影響 ============ */
+@media screen and (max-width:768px){
+  html,body{-webkit-text-size-adjust:100%;overscroll-behavior-y:none;}
+  body{padding-bottom:calc(64px + env(safe-area-inset-bottom));}
+  header{padding-top:env(safe-area-inset-top);}
+  .header-top{padding:8px 10px !important;gap:6px;flex-wrap:nowrap;}
+  .header-brand-text p,.header-brand-mark{display:none;}
+  .header-brand-text h1{font-size:14px !important;margin:0;line-height:1.3;}
+  .header-top>div:last-child{gap:8px !important;}
+  #siteUserLabel,#financeHeaderLink{display:none !important;}
+  /* 主選單 → 固定在畫面底部的 App 分頁列（可左右滑動） */
+  nav.main-nav{position:fixed;left:0;right:0;bottom:0;z-index:2000;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:0 4px env(safe-area-inset-bottom);box-shadow:0 -2px 10px rgba(0,0,0,.25);scrollbar-width:none;}
+  nav.main-nav::-webkit-scrollbar{display:none;}
+  .main-nav .main-nav-btn{flex-direction:column;gap:2px;min-width:68px;padding:8px 6px 7px;font-size:10.5px;border-bottom:none;border-top:3px solid transparent;white-space:nowrap;}
+  .main-nav .main-nav-btn.active{border-top-color:var(--gold);border-bottom-color:transparent;}
+  .main-nav-icon{font-size:20px;}
+  /* 子選單：單列左右滑動 */
+  .sub-nav,.category-nav{overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
+  .sub-nav::-webkit-scrollbar{display:none;}
+  .sub-nav .tab-btn{flex:0 0 auto;min-width:0;white-space:nowrap;padding:12px 14px;}
+  /* 內容區與表單：一欄、大觸控區 */
+  .wrap{padding:12px 10px;}
+  .row{flex-direction:column;gap:8px;}
+  .field,.field.small,.field.wide{min-width:0;flex:1 1 auto;width:100%;}
+  input,select,textarea{font-size:16px !important;min-height:42px;max-width:100%;box-sizing:border-box;}
+  select{width:100%;text-overflow:ellipsis;}
+  fieldset,.side-form,.field{min-width:0 !important;max-width:100%;box-sizing:border-box;}
+  .dyn-row{display:flex;flex-wrap:wrap;gap:6px;}
+  .dyn-row input{flex:1 1 100% !important;min-width:0;}
+  button,.btn{min-height:42px;}
+  .toolbar{position:sticky;bottom:calc(64px + env(safe-area-inset-bottom));background:rgba(255,255,255,.96);padding:8px;margin:10px -10px 0;z-index:50;box-shadow:0 -2px 8px rgba(0,0,0,.08);}
+  .toolbar .btn{flex:1 1 140px;}
+  .notif-dropdown{position:fixed;left:8px;right:8px;top:56px;width:auto;}
+  /* 表格與預覽文件：可左右滑動，不撐破版面 */
+  table{max-width:100%;}
+  .panel{overflow-x:auto;}
+  .doc-page{zoom:.45;}
+}
 </style>
 <style id="dynamicPageStyle"></style>
 </head>
