@@ -1267,7 +1267,8 @@
 @media screen and (max-width:768px){
   html,body{-webkit-text-size-adjust:100%;overscroll-behavior-y:none;}
   body{padding-bottom:calc(64px + env(safe-area-inset-bottom));}
-  header{padding-top:env(safe-area-inset-top);}
+  header{background:var(--navy-dark) !important;padding-top:calc(env(safe-area-inset-top) + 6px) !important;}
+  header h1{color:#fff !important;opacity:1 !important;text-shadow:none !important;}
   .header-top{padding:8px 10px !important;gap:6px;flex-wrap:nowrap;}
   .header-brand-text p,.header-brand-mark{display:none;}
   .header-brand-text h1{font-size:14px !important;margin:0;line-height:1.3;}
