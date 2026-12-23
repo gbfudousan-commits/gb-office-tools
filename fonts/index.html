@@ -696,11 +696,7 @@
 #panel-monthlyreports *{box-sizing:border-box;}
 
 #panel-monthlyreports .shell{max-width:none;margin:0;padding:24px 28px 80px;}
-#panel-monthlyreports header.top{margin-bottom:22px;background:transparent !important;color:var(--mr-ink);padding:0 !important;}
-#panel-monthlyreports header.top h1{color:var(--mr-ink) !important;}
-#panel-monthlyreports header.top p{opacity:1;color:var(--mr-muted);}
-#panel-monthlyreports nav.mr-tabs{overflow-x:auto;-webkit-overflow-scrolling:touch;}
-#panel-monthlyreports nav.mr-tabs button{white-space:nowrap;flex:0 0 auto;}
+#panel-monthlyreports header.top{margin-bottom:22px;}
 #panel-monthlyreports header.top h1{font-size:22px;font-weight:700;margin:0 0 4px;letter-spacing:.02em;}
 #panel-monthlyreports header.top p{margin:0;color:var(--mr-muted);font-size:13px;}
 #panel-monthlyreports .badge-proto{
@@ -1267,57 +1263,52 @@
   /* 數字欄位：關閉上下箭頭，避免不小心滾動滑鼠滾輪或按上下鍵就改到金額 */
   input[type=number]::-webkit-outer-spin-button, input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
   input[type=number]{-moz-appearance:textfield;appearance:textfield;}
-/* ============ 手機版：App 模式（≤768px）============
-   底部固定分頁列（像 App 的 Tab Bar）、精簡頂部、大按鈕、單欄表單、輸入框 16px 避免 iOS 自動放大 */
-@media (max-width:768px){
-  html{-webkit-text-size-adjust:100%;}
-  body{padding-bottom:calc(66px + env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent;overscroll-behavior-y:contain;}
-  header .header-top{padding:8px 12px !important;gap:8px;flex-wrap:nowrap;}
-  header .header-brand-text p,header .header-user-label,header #financeHeaderLink{display:none !important;}
-  header .header-brand-text h1{font-size:14px !important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:30vw;}
-  header .header-brand{min-width:0;gap:8px;}
-  header .header-link{padding:6px 8px !important;font-size:12px !important;white-space:nowrap;}
-  header .header-top > div:last-child{min-width:0;}
-  header .header-top > div:last-child{gap:8px !important;}
-  .main-nav{position:fixed;left:0;right:0;bottom:0;z-index:900;display:flex;flex-wrap:nowrap !important;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:0 4px calc(env(safe-area-inset-bottom)) !important;box-shadow:0 -2px 10px rgba(0,0,0,.25);scrollbar-width:none;}
-  .main-nav::-webkit-scrollbar{display:none;}
-  .main-nav .main-nav-btn{flex:0 0 auto;min-width:68px;flex-direction:column;justify-content:center;gap:3px;padding:8px 6px 7px !important;font-size:10.5px !important;border-bottom:none !important;border-top:3px solid transparent;white-space:nowrap;}
-  .main-nav .main-nav-btn.active{border-top-color:var(--gold);}
-  .main-nav-icon{font-size:20px !important;}
-  .wrap{padding:10px !important;}
-  .shell{padding-left:0 !important;padding-right:0 !important;}
-  .card{padding:12px !important;border-radius:12px;}
-  input,select,textarea{font-size:16px !important;min-height:42px;}
-  input[type=checkbox],input[type=radio]{min-height:0;}
-  .btn,button.btn{min-height:42px;padding:9px 16px;font-size:14px;}
-  .btn.small{min-height:36px;padding:6px 12px !important;font-size:13px !important;}
-  .form-grid,[class$="-grid"],.grid2,.grid3{grid-template-columns:1fr !important;}
-  .list-toolbar{flex-wrap:wrap;gap:8px;}
-  .list-toolbar > input,.list-toolbar > select{flex:1 1 100%;min-width:0;}
-  .list-toolbar > .btn,.list-toolbar > button{flex:1 1 auto;}
-  .sub-nav .tab-btn{min-width:0 !important;flex:1 1 33%;padding:10px 4px;font-size:13px;}
-  nav.category-nav .cat-btn{font-size:14px;}
-  .list-table{font-size:13px;}
-  .list-table th,.list-table td{padding:10px 8px;}
-  .list-table tr[onclick]:active{background:rgba(0,0,0,.06);}
-  #panel-ledger .gl-tabs,.gl-tabs,.pp-tabs,.cc-tabs,.mr-tabs{overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;}
-  #panel-ledger .gl-tab-btn,.pp-tab-btn,.cc-tab-btn,.mr-tab-btn{flex:0 0 auto;white-space:nowrap;}
-  .menu-modal-box{width:calc(100vw - 24px) !important;max-width:none !important;}
-  .notif-dropdown{position:fixed !important;left:8px !important;right:8px !important;top:52px !important;width:auto !important;max-width:none !important;}
-  input,select,textarea{max-width:100%;box-sizing:border-box;}
-  .list-toolbar > select{width:100%;}
-  .note-box{font-size:12px !important;line-height:1.55;}
-  fieldset{min-width:0;padding:12px !important;}
-  .dyn-row{flex-wrap:wrap;}
-  .dyn-row input{min-width:0;flex:1 1 40%;}
-  .dyn-row input[style*="flex:0"]{flex:0 0 70px !important;}
-  .field,.card,.panel{min-width:0;}
-  header.top h1{font-size:19px !important;}
-  header.top p{font-size:12px !important;}
-}
-
 </style>
 <style id="dynamicPageStyle"></style>
+<style id="gb-mobile-css">
+@media (max-width:720px){
+  html,body{-webkit-text-size-adjust:100%;overflow-x:hidden;}
+  input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px !important;max-width:100%;}
+  button{min-height:36px;}
+  .wrap{padding:10px !important;}
+  .row{gap:8px;}
+  .row > *{flex:1 1 100% !important;min-width:0 !important;}
+  .row > button,.row > .btn{flex:0 0 auto !important;}
+  /* 頂端標題 */
+  header{padding:8px 10px !important;}
+  .header-top{flex-wrap:wrap;gap:4px 10px !important;}
+  .header-brand{gap:8px;}
+  .header-brand-text p{display:none !important;}
+  .header-brand-text h1{font-size:15px !important;white-space:nowrap;}
+  .header-top > div:last-child{gap:10px !important;margin-left:auto;}
+  .header-user-label{display:none;}
+  header.top{padding:10px 12px !important;flex-wrap:wrap;gap:6px;}
+  header.top h1{font-size:16px !important;}
+  /* 導覽列：橫向滑動 */
+  .main-nav{flex-wrap:nowrap !important;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:0 4px !important;scrollbar-width:none;}
+  .main-nav::-webkit-scrollbar{display:none;}
+  .main-nav .main-nav-btn{padding:11px 12px !important;white-space:nowrap;font-size:13px !important;}
+  nav button{padding:10px 6px;font-size:13px;}
+  .sub-nav .tab-btn{min-width:0 !important;}
+  /* 各模組的外框與卡片縮邊 */
+  .shell{padding:12px 10px 80px !important;}
+  #panel-properties .shell,#panel-customers .shell,#panel-monthlyreports .shell{padding:12px 10px 80px !important;}
+  .card,#panel-properties .card,#panel-customers .card,#panel-monthlyreports .card{padding:12px !important;}
+  /* 表單一律一欄 */
+  .form-grid,#panel-ledger .form-grid{grid-template-columns:1fr !important;}
+  /* 表格：整張可橫向滑動 */
+  .panel table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;}
+  /* 通知下拉：佔滿寬度 */
+  .notif-dropdown{position:fixed !important;top:56px !important;left:8px !important;right:8px !important;width:auto !important;max-height:70vh !important;}
+  /* 彈出視窗不超出畫面 */
+  .menu-modal-box,.menu-modal-box > div{max-width:96vw !important;box-sizing:border-box;}
+  .flyer-layout-option{width:44% !important;}
+  /* 預覽區（A4 文件）可左右捲動 */
+  .preview-wrap{padding:8px !important;overflow-x:auto;}
+  /* 工具列按鈕換行 */
+  .toolbar{gap:6px;}
+}
+</style>
 </head>
 <body>
 
@@ -6644,7 +6635,7 @@ function formatValue(field, rawVal){
   }
   if(field.type==='number'){
     const n = Number(rawVal||0);
-    return wrapNegative('¥'+(n<0?'-':'')+Math.abs(n).toLocaleString('ja-JP'), n<0);
+    return wrapNegative((n<0?'-':'')+'¥'+Math.abs(n).toLocaleString('ja-JP'), n<0);
   }
   return rawVal ?? '';
 }
@@ -7677,7 +7668,6 @@ function ensureSharedCustomersListener(){
     ppCustomerList = list;
     ppCustomerListLoaded = true;
     ccRecords = list;
-    { const caP = document.getElementById('panel-customer-accounts'); if(caP && caP.classList.contains('active') && typeof caRenderList==='function'){ try{ if(!caViewingCustomerNo) caRenderList(); else caOpenDetail(caViewingCustomerNo); }catch(e){} } }
     const activeTab = document.querySelector('#panel-customers .cc-tab-btn.active');
     if(activeTab && activeTab.dataset.tab === 'list' && typeof ccRenderList === 'function') ccRenderList();
   }, err=>{
@@ -7693,7 +7683,6 @@ function ensureSharedPropertiesListener(){
     const list = snapshot.docs.map(d=>d.data());
     records = list;
     renderList();
-    { const caP = document.getElementById('panel-customer-accounts'); if(caP && caP.classList.contains('active') && typeof caRenderList==='function'){ try{ if(!caViewingCustomerNo) caRenderList(); else caOpenDetail(caViewingCustomerNo); }catch(e){} } }
     const todoPanel = document.getElementById('panel-todo');
     if(todoPanel && todoPanel.classList.contains('active') && typeof renderTodoList === 'function') renderTodoList();
     mrPropertyList = list;
@@ -7875,7 +7864,7 @@ function ccFormatValue(field, rawVal){
   }
   if(field.type==='number'){
     const n = Number(rawVal||0);
-    return wrapNegative('¥'+(n<0?'-':'')+Math.abs(n).toLocaleString('ja-JP'), n<0);
+    return wrapNegative((n<0?'-':'')+'¥'+Math.abs(n).toLocaleString('ja-JP'), n<0);
   }
   return rawVal ?? '';
 }
@@ -8864,7 +8853,7 @@ function mrFormatValue(field, rawVal){
   }
   if(field.type==='number'){
     const n = Number(rawVal||0);
-    return wrapNegative('¥'+(n<0?'-':'')+Math.abs(n).toLocaleString('ja-JP'), n<0);
+    return wrapNegative((n<0?'-':'')+'¥'+Math.abs(n).toLocaleString('ja-JP'), n<0);
   }
   return rawVal ?? '';
 }
@@ -10418,7 +10407,7 @@ function caOpenDetail(customerNo){
 }
 function caPlainMoney(n){
   n = Number(n)||0;
-  return '¥' + (n<0?'-':'') + Math.abs(n).toLocaleString('ja-JP');
+  return (n<0?'-':'') + '¥' + Math.abs(n).toLocaleString('ja-JP');
 }
 function caBackToList(){
   caViewingCustomerNo = null;
@@ -10515,7 +10504,7 @@ function glSwitchTab(name){
 
 function glMoney(n){
   n = Number(n)||0;
-  const text = '¥'+(n<0?'-':'')+Math.abs(n).toLocaleString('ja-JP');
+  const text = (n<0?'-':'')+'¥'+Math.abs(n).toLocaleString('ja-JP');
   return n<0 ? `<span class="neg">${text}</span>` : text;
 }
 function glMoneyPlain(n){ n = (n===null||n===undefined||n==='') ? 0 : Number(n); return n===0 ? '' : glMoney(n); }
@@ -10540,7 +10529,6 @@ document.addEventListener('focusin', (ev)=>{
   if(el.matches && el.matches('#panel-ledger input[data-money="1"]')){
     const n = glMoneyInputParse(el.value);
     el.value = (n===null) ? '' : String(n);
-    try{ el.select(); }catch(e){}  /* 取得焦點時全選：Tab 進來直接打字會蓋掉舊數字，不會接在後面 */
   }
 });
 document.addEventListener('focusout', (ev)=>{
@@ -11082,7 +11070,7 @@ function glRenderExtra(){
     <tr onclick="glOpenExtraForm('${e._docId}')">
       <td>${e.year}/${e.month}</td>
       <td>${e.category||''}</td>
-      <td>${String(e.label==null?'':e.label).replace(/&/g,'&amp;').replace(/</g,'&lt;')}</td>
+      <td>${e.label||''}</td>
       <td>${e.date||''}</td>
       <td class="num">${glMoney(e.amount)}</td>
     </tr>`).join('') || `<tr><td colspan="5" style="text-align:center;color:var(--gl-muted);">沒有符合條件的資料</td></tr>`;
@@ -11109,7 +11097,7 @@ function glOpenExtraForm(docId){
       <div class="field"><label>類別 ${menuManageBtn('gl_extra_categories','額外收入類別')}</label>
         <select data-fid="category">${GL_CATEGORIES.map(c=>`<option value="${c}" ${c===e.category?'selected':''}>${c}</option>`).join('')}</select>
       </div>
-      <div class="field"><label>項目／備註（例如客戶姓名或地址）</label><input type="text" data-fid="label" value="${String(e.label==null?'':e.label).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}"></div>
+      <div class="field"><label>項目／備註（例如客戶姓名或地址）</label><input type="text" data-fid="label" value="${e.label||''}"></div>
       <div class="field"><label>日期（選填，例如保險到期日）</label><input type="date" data-fid="date" value="${e.date||''}"></div>
       <div class="field"><label>金額</label><input type="text" inputmode="decimal" data-fid="amount" data-money="1" value="${glMoneyInputFmt(e.amount)}"></div>
     </div>`;
@@ -11870,7 +11858,7 @@ const MR_RPT_MONTH_NAMES = ['1\u6708','2\u6708','3\u6708','4\u6708','5\u6708','6
 function mrRptEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function mrRptYen(v){
   v = Number(v)||0;
-  const t = '\u00a5' + (v<0?'-':'') + Math.abs(Math.round(v)).toLocaleString('ja-JP');
+  const t = (v<0?'-':'') + '\u00a5' + Math.abs(Math.round(v)).toLocaleString('ja-JP');
   return v<0 ? `<span class="mrps-neg">${t}</span>` : t;
 }
 function mrRptHeaderHtml(){
@@ -12135,7 +12123,7 @@ function mrPdfNewDoc(orientation, fonts){
 }
 function mrPdfYenText(v){
   v = Number(v)||0;
-  return '¥' + (v<0?'-':'') + Math.abs(Math.round(v)).toLocaleString('ja-JP');
+  return (v<0?'-':'') + '¥' + Math.abs(Math.round(v)).toLocaleString('ja-JP');
 }
 function mrPdfHex(doc, kind, hex){
   const n = parseInt(hex.slice(1), 16), r = n>>16&255, g = n>>8&255, b = n&255;
