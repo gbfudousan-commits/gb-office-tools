@@ -2,6 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>物件資料・媒介契約書 生成工具</title>
 <meta name="robots" content="noindex, nofollow">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
@@ -695,11 +696,7 @@
 #panel-monthlyreports *{box-sizing:border-box;}
 
 #panel-monthlyreports .shell{max-width:none;margin:0;padding:24px 28px 80px;}
-#panel-monthlyreports header.top{margin-bottom:22px;background:transparent !important;color:var(--mr-ink);padding:0 !important;}
-#panel-monthlyreports header.top h1{color:var(--mr-ink) !important;}
-#panel-monthlyreports header.top p{opacity:1;color:var(--mr-muted);}
-#panel-monthlyreports nav.mr-tabs{overflow-x:auto;-webkit-overflow-scrolling:touch;}
-#panel-monthlyreports nav.mr-tabs button{white-space:nowrap;flex:0 0 auto;}
+#panel-monthlyreports header.top{margin-bottom:22px;}
 #panel-monthlyreports header.top h1{font-size:22px;font-weight:700;margin:0 0 4px;letter-spacing:.02em;}
 #panel-monthlyreports header.top p{margin:0;color:var(--mr-muted);font-size:13px;}
 #panel-monthlyreports .badge-proto{
@@ -1268,6 +1265,50 @@
   input[type=number]{-moz-appearance:textfield;appearance:textfield;}
 </style>
 <style id="dynamicPageStyle"></style>
+<style id="gb-mobile-css">
+@media (max-width:720px){
+  html,body{-webkit-text-size-adjust:100%;overflow-x:hidden;}
+  input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px !important;max-width:100%;}
+  button{min-height:36px;}
+  .wrap{padding:10px !important;}
+  .row{gap:8px;}
+  .row > *{flex:1 1 100% !important;min-width:0 !important;}
+  .row > button,.row > .btn{flex:0 0 auto !important;}
+  /* 頂端標題 */
+  header{padding:8px 10px !important;}
+  .header-top{flex-wrap:wrap;gap:4px 10px !important;}
+  .header-brand{gap:8px;}
+  .header-brand-text p{display:none !important;}
+  .header-brand-text h1{font-size:15px !important;white-space:nowrap;}
+  .header-top > div:last-child{gap:10px !important;margin-left:auto;}
+  .header-user-label{display:none;}
+  header.top{padding:10px 12px !important;flex-wrap:wrap;gap:6px;}
+  header.top h1{font-size:16px !important;}
+  /* 導覽列：橫向滑動 */
+  .main-nav{flex-wrap:nowrap !important;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:0 4px !important;scrollbar-width:none;}
+  .main-nav::-webkit-scrollbar{display:none;}
+  .main-nav .main-nav-btn{padding:11px 12px !important;white-space:nowrap;font-size:13px !important;}
+  nav button{padding:10px 6px;font-size:13px;}
+  .sub-nav .tab-btn{min-width:0 !important;}
+  /* 各模組的外框與卡片縮邊 */
+  .shell{padding:12px 10px 80px !important;}
+  #panel-properties .shell,#panel-customers .shell,#panel-monthlyreports .shell{padding:12px 10px 80px !important;}
+  .card,#panel-properties .card,#panel-customers .card,#panel-monthlyreports .card{padding:12px !important;}
+  /* 表單一律一欄 */
+  .form-grid,#panel-ledger .form-grid{grid-template-columns:1fr !important;}
+  /* 表格：整張可橫向滑動 */
+  .panel table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch;}
+  /* 通知下拉：佔滿寬度 */
+  .notif-dropdown{position:fixed !important;top:56px !important;left:8px !important;right:8px !important;width:auto !important;max-height:70vh !important;}
+  /* 彈出視窗不超出畫面 */
+  .menu-modal-box,.menu-modal-box > div{max-width:96vw !important;box-sizing:border-box;}
+  .flyer-layout-option{width:44% !important;}
+  /* 預覽區（A4 文件）可左右捲動 */
+  .preview-wrap{padding:8px !important;overflow-x:auto;}
+  /* 工具列按鈕換行 */
+  .toolbar{gap:6px;}
+}
+</style>
 </head>
 <body>
 
