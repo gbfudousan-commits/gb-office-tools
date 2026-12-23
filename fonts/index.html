@@ -12990,6 +12990,8 @@ const NOTIF_MODULE_LABEL = { pp:'物件資料', cc:'客戶資料', mr:'月次報
 let notifItems = [];
 let notifUnsubLog = null;
 let notifLastReadAt = 0;
+let notifReadIds = new Set();
+function notifIsUnread(it){ return (it.ts||0) > notifLastReadAt && !notifReadIds.has(it._docId); }
 let notifError = '';
 let notifVisible = [];
 
@@ -13039,14 +13041,14 @@ function notifRender(){
   if(!body || !badge) return;
   const visible = notifItems.filter(notifUserCanSee);
   notifVisible = visible;
-  const unread = visible.filter(it=> (it.ts||0) > notifLastReadAt);
+  const unread = visible.filter(notifIsUnread);
   if(unread.length>0){ badge.style.display = 'inline-block'; badge.textContent = unread.length>99 ? '99+' : String(unread.length); }
   else{ badge.style.display = 'none'; }
   const errHtml = notifError ? `<div style="background:#fdecea;color:#b71c1c;padding:8px 10px;font-size:12px;line-height:1.5;word-break:break-all;">⚠ 通知讀取失敗：${notifEsc(notifError)}<br>（多半是 Firebase 規則沒開放 activity_log 的讀取，或還沒按「公開」）</div>` : '';
   const testHtml = `<div style="padding:6px 10px;border-bottom:1px solid #eee;text-align:right;"><button type="button" onclick="notifSendTest();return false;" style="font-size:12px;cursor:pointer;">發送測試通知</button></div>`;
   if(!visible.length){ body.innerHTML = testHtml + errHtml + '<div class="notif-empty">目前沒有通知。</div>'; return; }
   body.innerHTML = testHtml + errHtml + visible.slice(0,50).map(it=>{
-    const isUnread = (it.ts||0) > notifLastReadAt;
+    const isUnread = notifIsUnread(it);
     const modLabel = NOTIF_MODULE_LABEL[it.module] || it.module;
     const who = it.userName || it.userEmail || '（不明帳號）';
     const verb = it.action==='create' ? '新增了' : it.action==='delete' ? '刪除了' : '修改了';
@@ -13074,6 +13076,11 @@ function notifGuessRef(it){
 }
 async function notifOpen(i){
   const it = notifVisible[i]; if(!it) return;
+  if(it._docId && !notifReadIds.has(it._docId)){
+    notifReadIds.add(it._docId);
+    try{ trackerDB.collection('notification_reads').doc(trackerCurrentUser.email).set({readIds: firebase.firestore.FieldValue.arrayUnion(it._docId)}, {merge:true}); }catch(err){ console.error('mark read failed', err); }
+    notifRender();
+  }
   const dd = document.getElementById('notifDropdown'); if(dd) dd.style.display = 'none';
   const nav = document.querySelector('.main-nav-btn[data-module="'+(NOTIF_NAV[it.module]||'')+'"]');
   if(!nav || nav.style.display==='none'){ alert('你的帳號沒有權限查看這個模組。'); return; }
@@ -13143,6 +13150,7 @@ function notifInit(){
   if(typeof notifUnsubLog === 'function') notifUnsubLog();
   trackerDB.collection('notification_reads').doc(trackerCurrentUser.email).get().then(doc=>{
     notifLastReadAt = (doc.exists && doc.data().lastReadAt) || 0;
+    notifReadIds = new Set((doc.exists && doc.data().readIds) || []);
     notifRender();
   }).catch(()=>{});
   notifUnsubLog = trackerDB.collection('activity_log').orderBy('ts','desc').limit(50).onSnapshot(snapshot=>{
