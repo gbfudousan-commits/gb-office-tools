@@ -1361,7 +1361,7 @@
   <button class="main-nav-btn" data-module="monthlyreports" id="monthlyReportsHeaderLink" style="display:none;" onclick="document.querySelectorAll('.tab-btn').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));document.getElementById('panel-monthlyreports').classList.add('active');mrInitData();mrRenderList();return false;"><span class="main-nav-icon">📊</span><span data-i18n="nav_monthlyreports">月次報告書</span></button>
   <button class="main-nav-btn" data-module="customer-accounts" id="customerAccountsHeaderLink" style="display:none;" onclick="document.querySelectorAll('.tab-btn').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));document.getElementById('panel-customer-accounts').classList.add('active');ensureSharedPropertiesListener();ensureSharedCustomersListener();ensureSharedMonthlyReportsListener();caBackToList();return false;"><span class="main-nav-icon">💳</span><span data-i18n="nav_customeraccounts">客戶帳戶</span></button>
   <button class="main-nav-btn" data-module="ledger" id="ledgerHeaderLink" style="display:none;" onclick="document.querySelectorAll('.tab-btn').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));document.getElementById('panel-ledger').classList.add('active');glInitData();glRenderAll();return false;"><span class="main-nav-icon">📒</span><span data-i18n="nav_ledger">總帳</span></button>
-  <button class="main-nav-btn" data-module="tracker" id="trackerHeaderLink" onclick="document.querySelectorAll('.tab-btn').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));document.getElementById('panel-tracker').classList.add('active');ensureSharedCustomersListener();return false;"><span class="main-nav-icon">📈</span><span data-i18n="nav_tracker">進度追蹤</span></button>
+  <button class="main-nav-btn" data-module="tracker" id="trackerHeaderLink" onclick="document.querySelectorAll('.tab-btn').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));document.getElementById('panel-tracker').classList.add('active');ensureSharedCustomersListener();return false;"><span class="main-nav-icon">📈</span><span data-i18n="nav_tracker">進度追蹤</span><span id="trRenewBadge" style="display:none;margin-left:4px;background:#e74c3c;color:#fff;border-radius:10px;padding:0 6px;font-size:11px;font-weight:bold;"></span></button>
   <button class="main-nav-btn" data-module="todo" id="todoHeaderLink" onclick="document.querySelectorAll('.tab-btn').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));document.getElementById('panel-todo').classList.add('active');ppInitData();const tds=document.getElementById('td_filter_status');if(tds)tds.value='待辦中';renderTodoList();return false;"><span class="main-nav-icon">✅</span><span data-i18n="nav_todo">代辦事項</span></button>
   <button class="main-nav-btn" data-module="hr" id="hrHeaderLink" style="display:none;" onclick="document.querySelectorAll('.tab-btn').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));document.getElementById('panel-hr').classList.add('active');hrOpenHr();return false;"><span class="main-nav-icon">🧑‍💼</span><span data-i18n="nav_hr">人事資料表</span></button>
   <button class="main-nav-btn" data-module="performance" id="pfHeaderLink" style="display:none;" onclick="document.querySelectorAll('.tab-btn').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));document.getElementById('panel-performance').classList.add('active');hrOpenPf();return false;"><span class="main-nav-icon">🏆</span><span data-i18n="nav_performance">業績表</span></button>
@@ -2589,6 +2589,12 @@
         </div>
         <div id="staffMgmtList" style="margin-top:8px;"></div>
         <p style="font-size:11px;color:#888;margin-top:6px;">※改名或刪除人員後，「擔當人員」下拉選單會馬上更新；但已經存好的舊案子，如果原本擔當人是舊名字，需要自己打開該案子重新選一次擔當人員，才會對應到新名字。</p>
+      </fieldset>
+
+      <fieldset id="trRenewalBox" style="display:none;border-color:#e67e22;">
+        <legend id="trRenewalTitle" style="color:#c0661a;">🔔 續約／租客追蹤</legend>
+        <p style="font-size:12px;color:#777;margin:0 0 8px;line-height:1.6;">賃貸案件在合約到期前 90 天會出現在這裡。到期日前沒人處理的話，系統視為自動更新一年，之後每年到期前再提醒一次，順便問租客是否需要換房。</p>
+        <div id="trRenewalList"></div>
       </fieldset>
 
       <fieldset id="trackerListBox" style="display:none;">
@@ -6307,7 +6313,100 @@ function renderCaseCard(c){
     `;
 }
 
+/* ===== 賃貸續約／租客追蹤 =====
+   合約到期日＝入居日＋合約年限－1天（第一期）。之後每一期的到期日＝上一期到期日＋年數：
+   按「續約」填的年數（預設2年）；按「已聯絡，繼續住」或沒人處理（自動更新）＝1年。
+   到期前 90 天開始出現在提醒清單；「不續約」會結束追蹤。處理紀錄存在案件的 renewalLog。 */
+const TR_RENEW_WINDOW_DAYS = 90;
+function trAddYearsStr(d, y){
+  const dt = new Date(d + 'T00:00:00'); dt.setFullYear(dt.getFullYear() + Number(y));
+  return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
+}
+function trDaysBetween(a, b){ return Math.round((new Date(b+'T00:00:00') - new Date(a+'T00:00:00'))/86400000); }
+function trTodayStr(){ const t = new Date(); return t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0'); }
+/* 回傳 null（不用提醒／已結束追蹤）或 {state:'upcoming'|'auto', termEnd, days} */
+function trRenewalState(c, today){
+  if(!trIsRentalV2(c) || c.moveOutDate) return null;
+  let E = trLeaseEndOf(c.handoverDate, c.leaseYears);
+  if(!E) return null;
+  const log = Array.isArray(c.renewalLog) ? c.renewalLog : [];
+  let lastAuto = null;
+  for(let i=0;i<60;i++){
+    const entry = log.find(x=>x.termEnd===E);
+    if(entry){
+      if(entry.action === '不續約') return null;
+      E = trAddYearsStr(E, entry.action === '續約' ? (Number(entry.years)||2) : 1);
+      continue;
+    }
+    const days = trDaysBetween(today, E);
+    if(days >= 0){
+      return days <= TR_RENEW_WINDOW_DAYS ? {state:'upcoming', termEnd:E, days} : (lastAuto ? {state:'auto', termEnd:lastAuto, days:trDaysBetween(today, lastAuto)} : null);
+    }
+    lastAuto = E; // 已過期、沒人處理：視為自動更新一年，繼續往下一期走
+    E = trAddYearsStr(E, 1);
+  }
+  return null;
+}
+function trRenewalItems(today){
+  today = today || trTodayStr();
+  const out = [];
+  (typeof trackerCasesCache!=='undefined' ? trackerCasesCache : []).forEach(c=>{
+    const s = trRenewalState(c, today);
+    if(s) out.push({c, ...s});
+  });
+  out.sort((a,b)=>a.termEnd.localeCompare(b.termEnd));
+  return out;
+}
+function trRenderRenewalBox(){
+  const box = document.getElementById('trRenewalBox'); if(!box) return;
+  const items = trRenewalItems();
+  const badge = document.getElementById('trRenewBadge');
+  if(badge){ badge.textContent = items.length; badge.style.display = items.length ? 'inline-block' : 'none'; }
+  const listVisible = document.getElementById('trackerListBox') && document.getElementById('trackerListBox').style.display !== 'none';
+  if(!items.length || !listVisible){ box.style.display = 'none'; return; }
+  box.style.display = '';
+  document.getElementById('trRenewalTitle').textContent = '🔔 續約／租客追蹤（' + items.length + ' 件待處理）';
+  const esc = s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  document.getElementById('trRenewalList').innerHTML = items.map(it=>{
+    const c = it.c;
+    const status = it.state === 'upcoming'
+      ? `合約到期日 <b>${esc(it.termEnd)}</b>（${it.days === 0 ? '就是今天' : '還有 '+it.days+' 天'}）`
+      : `<span style="color:#c0392b;">到期日 <b>${esc(it.termEnd)}</b> 已過，沒人處理，系統視為自動更新一年</span>`;
+    const ask = it.state === 'upcoming' ? '確認租客是否續約' : '請聯絡租客，確認還住不住、是否需要我們再幫忙找房';
+    return `<div class="case-card" style="border-left:4px solid #e67e22;">
+      <div class="ctop"><div><span class="cname">${esc(c.property||'(未填物件)')}　／${esc(c.client||'')}</span>
+        <div class="cmeta">${esc(c.rentalKind||'')}　擔當：${esc(c.staff||'')}${c.rent!=null?'　租金：¥'+Number(c.rent).toLocaleString():''}</div></div></div>
+      <div class="cmeta" style="margin-top:6px;">${status}</div>
+      <div class="nexthint">💡 ${ask}</div>
+      <div class="cactions">
+        <button class="btn small" onclick="trRenewalAct('${c.id}','${esc(it.termEnd)}','續約')">續約</button>
+        <button class="btn small secondary" onclick="trRenewalAct('${c.id}','${esc(it.termEnd)}','繼續住')">已聯絡，繼續住</button>
+        <button class="btn small danger" onclick="trRenewalAct('${c.id}','${esc(it.termEnd)}','不續約')">不續約</button>
+      </div></div>`;
+  }).join('');
+}
+async function trRenewalAct(caseId, termEnd, action){
+  const c = trackerCasesCache.find(x=>x.id===caseId); if(!c) return;
+  const entry = {termEnd, action, at: new Date().toISOString(), by: (trackerCurrentUser && trackerCurrentUser.name) || ''};
+  if(action === '續約'){
+    const y = prompt('續約幾年？（填數字，例如 2）', '2');
+    if(y === null) return;
+    const n = Number(y);
+    if(!(n > 0)){ alert('年數要填大於 0 的數字。'); return; }
+    entry.years = n;
+  }else if(action === '繼續住'){
+    if(!confirm('確認已經聯絡租客，租客會繼續住（視為自動更新一年，明年同一時間再提醒）？')) return;
+  }else if(action === '不續約'){
+    if(!confirm('確定租客不續約嗎？這筆案子就不會再出現續約提醒。\n（物件資料的退租、重新招租，會在下一階段的「退租」功能處理。）')) return;
+  }
+  try{
+    const log = (Array.isArray(c.renewalLog) ? c.renewalLog : []).concat([entry]);
+    await trackerDB.collection('cases').doc(caseId).update({renewalLog: log, updatedAt: firebase.firestore.FieldValue.serverTimestamp()});
+    notifLog('tr','update', `${c.property||''}／${c.client||''}　續約追蹤：${termEnd} 到期 → ${action==='續約' ? '續約'+entry.years+'年' : (action==='繼續住' ? '已聯絡，繼續住' : '不續約')}`, caseId);
+  }catch(err){ alert('儲存失敗：' + err.message); }
+}
 function renderCaseList(){
+  try{ trRenderRenewalBox(); }catch(e){ console.error(e); }
   const container = document.getElementById('caseListContainer');
   if(!container) return;
   const typeFilter = $('tr_filter_type');
