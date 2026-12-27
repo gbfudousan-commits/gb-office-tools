@@ -2490,6 +2490,9 @@
           <div class="field"><label>類型</label>
             <select id="tr_type" onchange="trTypeChanged()"><option>売買</option><option>賃貸</option></select>
           </div>
+          <div class="field" id="tr_rental_kind_field" style="display:none;"><label>物件種類</label>
+            <select id="tr_rental_kind" onchange="trRentalKindChanged()"><option>自社物件</option><option>非自社物件</option></select>
+          </div>
           <div class="field" id="tr_subtype_field"><label>用途 <button type="button" class="menu-manage-btn" onclick="menuOpenManager('tr_subtype','案件用途')">管理選項</button></label>
             <select id="tr_subtype"><option>自住</option><option>投資</option><option>民宿</option></select>
           </div>
@@ -2534,9 +2537,6 @@
         </div>
         <div id="trRentalBox" style="display:none;border:1px dashed var(--line);border-radius:8px;padding:10px 12px;margin:6px 0 10px;">
           <div class="row">
-            <div class="field"><label>物件種類</label>
-              <select id="tr_rental_kind" onchange="trRentalKindChanged()"><option>自社物件</option><option>非自社物件</option></select>
-            </div>
             <div class="field" id="tr_mgmt_field"><label>管理公司 <button type="button" class="menu-manage-btn" onclick="menuOpenManager('tr_mgmt_company','管理公司')">管理選項</button></label>
               <select id="tr_mgmt_company"></select>
             </div>
@@ -5848,6 +5848,7 @@ function toggleTrackerType(){
   show('tr_subtype_field', !isRental);
   show('tr_scrivener_field', !isRental);
   show('trRentalBox', v2);
+  show('tr_rental_kind_field', v2);
   show('tr_payment_field', !v2);
   show('tr_mgmt_field', v2 && kind === '非自社物件');
   { const l = document.getElementById('tr_client_label'); if(l) l.textContent = isRental ? '租客姓名' : '客戶姓名'; }
