@@ -241,6 +241,11 @@
   .stage-款項確認{background:#8a5fd6;}
   .stage-待交屋{background:#2ba36b;}
   .stage-完成{background:#555;}
+  .stage-待入金{background:#e67e22;}
+  .stage-待結案{background:#2ba36b;}
+  .tr-income-table{border-collapse:collapse;width:100%;max-width:640px;margin:6px 0 4px;}
+  .tr-income-table th,.tr-income-table td{padding:5px 8px;border-bottom:1px solid var(--line);font-size:13px;text-align:left;}
+  .tr-income-table input{width:100%;box-sizing:border-box;}
   .todo-status-待辦中{background:#9aa5b1;}
   .todo-status-處理中{background:#e0a72f;}
   .todo-status-已完成{background:#2ba36b;}
@@ -2483,15 +2488,22 @@
         <legend id="trackerFormTitle">新增案子</legend>
         <div class="row">
           <div class="field"><label>類型</label>
-            <select id="tr_type" onchange="toggleTrackerType()"><option>売買</option><option>賃貸</option></select>
+            <select id="tr_type" onchange="trTypeChanged()"><option>売買</option><option>賃貸</option></select>
           </div>
           <div class="field" id="tr_subtype_field"><label>用途 <button type="button" class="menu-manage-btn" onclick="menuOpenManager('tr_subtype','案件用途')">管理選項</button></label>
             <select id="tr_subtype"><option>自住</option><option>投資</option><option>民宿</option></select>
           </div>
-          <div class="field wide"><label>物件</label><input id="tr_property"></div>
+          <div class="field wide" style="position:relative;"><label>物件 <span id="tr_property_hint" style="display:none;font-size:11px;color:#777;font-weight:normal;">（自社物件：打字搜尋物件資料，點選帶入）</span></label>
+            <input id="tr_property" autocomplete="off"
+              oninput="trPropertyAutocomplete(this)"
+              onfocus="trPropertyAutocomplete(this)"
+              onblur="setTimeout(()=>trHidePropSuggest(this), 150)">
+            <input type="hidden" id="tr_property_no">
+            <div class="tr-cust-suggest" style="display:none;"></div>
+          </div>
         </div>
         <div class="row">
-          <div class="field" style="position:relative;"><label>客戶姓名</label>
+          <div class="field" style="position:relative;"><label id="tr_client_label">客戶姓名</label>
             <input id="tr_client" autocomplete="off"
               oninput="trCustomerAutocomplete(this)"
               onfocus="trCustomerAutocomplete(this)"
@@ -2507,10 +2519,10 @@
         <div class="row">
           <div class="field"><label>講解契約日期</label><input id="tr_explain_date" type="date"></div>
           <div class="field"><label>簽約日期</label><input id="tr_sign_date" type="date"></div>
-          <div class="field"><label>交屋／入居日期</label><input id="tr_handover_date" type="date"></div>
+          <div class="field"><label>交屋／入居日期</label><input id="tr_handover_date" type="date" onchange="trUpdateLeaseEnd()"></div>
         </div>
         <div class="row">
-          <div class="field"><label>款項到帳狀況 <button type="button" class="menu-manage-btn" onclick="menuOpenManager('tr_payment','款項到帳狀況')">管理選項</button></label>
+          <div class="field" id="tr_payment_field"><label>款項到帳狀況 <button type="button" class="menu-manage-btn" onclick="menuOpenManager('tr_payment','款項到帳狀況')">管理選項</button></label>
             <select id="tr_payment"><option>未到帳</option><option>訂金到帳</option><option>部分到帳</option><option>全部到帳</option></select>
           </div>
           <div class="field"><label>客戶資料是否收齊</label>
@@ -2519,6 +2531,34 @@
           <div class="field"><label>標記為完成</label>
             <select id="tr_completed"><option>否</option><option>是</option></select>
           </div>
+        </div>
+        <div id="trRentalBox" style="display:none;border:1px dashed var(--line);border-radius:8px;padding:10px 12px;margin:6px 0 10px;">
+          <div class="row">
+            <div class="field"><label>物件種類</label>
+              <select id="tr_rental_kind" onchange="trRentalKindChanged()"><option>自社物件</option><option>非自社物件</option></select>
+            </div>
+            <div class="field" id="tr_mgmt_field"><label>管理公司 <button type="button" class="menu-manage-btn" onclick="menuOpenManager('tr_mgmt_company','管理公司')">管理選項</button></label>
+              <select id="tr_mgmt_company"></select>
+            </div>
+            <div class="field"><label>保證公司 <button type="button" class="menu-manage-btn" onclick="menuOpenManager('r_hoshoukaisha','保證公司')">管理選項</button></label>
+              <select id="tr_guarantee"></select>
+            </div>
+          </div>
+          <div class="row">
+            <div class="field"><label>租金（日圓／月）</label><input id="tr_rent" type="number" min="0" step="1"></div>
+            <div class="field"><label>合約年限（年）</label><input id="tr_lease_years" type="number" min="1" step="1" value="2" oninput="trUpdateLeaseEnd()"></div>
+            <div class="field"><label>合約到期日（依入居日自動計算）</label><input id="tr_lease_end" readonly style="background:#f3f3f3;"></div>
+          </div>
+          <div style="font-size:13px;font-weight:bold;margin-top:4px;">公司收入（含稅金額，沒有的項目留空或填 0）</div>
+          <table class="tr-income-table">
+            <thead><tr><th style="width:26%">項目</th><th style="width:34%">金額（日圓）</th><th>入金日</th></tr></thead>
+            <tbody>
+              <tr><td>業務委託料</td><td><input id="tr_fee_entrust" type="number" min="0" step="1"></td><td><input id="tr_fee_entrust_date" type="date"></td></tr>
+              <tr><td>廣告費</td><td><input id="tr_fee_ad" type="number" min="0" step="1"></td><td><input id="tr_fee_ad_date" type="date"></td></tr>
+              <tr><td>仲介手数料</td><td><input id="tr_fee_broker" type="number" min="0" step="1"></td><td><input id="tr_fee_broker_date" type="date"></td></tr>
+            </tbody>
+          </table>
+          <div style="font-size:12px;color:#777;line-height:1.6;">※業績表會以「最後一筆入金日」所在的月份，把這個案子整筆算進去。<br>※金額大於 0 的項目都填好入金日之後，才能把「標記為完成」改成「是」。</div>
         </div>
         <div class="row" id="tr_fee_row">
           <div class="field" id="tr_amount_field"><label>案件金額（日圓）</label><input id="tr_amount" type="number" min="0" step="1" placeholder="例：9900000" oninput="trAutoBuyerFee()"></div>
@@ -5462,6 +5502,7 @@ function startStaffListListener(){
 
 function populateStaffSelects(){
   const names = trackerStaffList.map(s => s.name);
+  if(!names.includes('公司')) names.push('公司'); // 賃貸「自社物件」預設擔當＝公司
   const staffSelect = document.getElementById('tr_staff');
   const filterSelect = document.getElementById('tr_filter_staff');
   const prevStaffVal = staffSelect.value;
@@ -5561,6 +5602,12 @@ function siteLogout(){
 
 function computeStage(c){
   if(c.completed) return '完成';
+  if(trIsRentalV2(c)){
+    if(c.handoverDate) return trRentalPaidAll(c) ? '待結案' : '待入金';
+    if(c.signDate) return '簽約';
+    if(c.explainDate) return '講解契約';
+    return '洽談中';
+  }
   if(c.handoverDate) return '待交屋';
   if(c.signDate){
     if(c.payment === '全部到帳') return '款項確認';
@@ -5573,6 +5620,14 @@ function computeStage(c){
 function collectWarnings(c){
   if(c.completed) return [];
   const warns = [];
+  if(trIsRentalV2(c)){
+    if(!c.signDate) warns.push('契約日未定');
+    if(!c.handoverDate) warns.push('入住日未定');
+    if(trRentalTotal(c) <= 0) warns.push('收入金額未填');
+    else if(!trRentalPaidAll(c)) warns.push('入金日未填齊');
+    if(c.docs === '未收齊' || !c.docs) warns.push('客戶資料未齊');
+    return warns;
+  }
   if(!c.signDate) warns.push('契約日未定');
   if(!c.handoverDate) warns.push('交屋日未定');
   if(c.payment === '未到帳' || !c.payment) warns.push('款項未到帳');
@@ -5583,6 +5638,12 @@ function collectWarnings(c){
 function nextStepHint(c){
   const stage = computeStage(c);
   let hint = '';
+  if(trIsRentalV2(c)){
+    const h = {'洽談中':'下一步：安排講解契約時間','講解契約':'下一步：確認並敲定簽約日期','簽約':'下一步：確認入住日期，並填寫各項收入金額',
+      '待入金': trRentalTotal(c) > 0 ? '下一步：等款項入金，入金後填寫各項「入金日」' : '下一步：填寫業務委託料／廣告費／仲介手数料的金額',
+      '待結案':'下一步：確認結案後標記為完成','完成':'已完成，無待辦事項'};
+    return h[stage] || '';
+  }
   switch(stage){
     case '洽談中': hint = '下一步：安排講解契約時間'; break;
     case '講解契約': hint = '下一步：確認並敲定簽約日期'; break;
@@ -5681,15 +5742,122 @@ async function trImportFromExcel(inp){
     alert(`匯入完成：${good.length} 筆。\n` + (dup.length ? `已存在略過：${dup.length} 筆\n` : '') + (skipped.length ? '資料不足略過：\n' + skipped.join('\n') : ''));
   }catch(err){ console.error(err); alert('匯入失敗：' + (err && err.message)); }
 }
+/* ===== 賃貸（新版）：自社物件／非自社物件、三種收入各自入金日 ===== */
+let trLegacyRental = false; // 編輯「舊版賃貸案子」（沒有 rentalKind）時為 true，沿用舊表單
+function trIsRentalV2(c){ return !!(c && c.type === '賃貸' && c.rentalKind); }
+function trRentalItems(c){
+  return [
+    {k:'業務委託料', amt:Number(c.feeEntrust)||0, date:c.feeEntrustDate||''},
+    {k:'廣告費',     amt:Number(c.feeAd)||0,      date:c.feeAdDate||''},
+    {k:'仲介手数料', amt:Number(c.feeBroker)||0,  date:c.feeBrokerDate||''}
+  ];
+}
+function trRentalTotal(c){ return trRentalItems(c).reduce((s,i)=>s+i.amt,0); }
+/* 金額大於 0 的項目是否都填了入金日（至少要有一項金額） */
+function trRentalPaidAll(c){
+  const its = trRentalItems(c).filter(i=>i.amt>0);
+  return its.length>0 && its.every(i=>!!i.date);
+}
+/* 計入業績表的日期＝金額大於 0 的項目裡「最後一個」入金日；還有項目沒填入金日就回傳空字串（尚未歸入任何月份） */
+function trRentalPayDate(c){
+  if(!trRentalPaidAll(c)) return '';
+  return trRentalItems(c).filter(i=>i.amt>0).map(i=>i.date).sort().slice(-1)[0];
+}
+function trUpdateLeaseEnd(){
+  const el = document.getElementById('tr_lease_end'); if(!el) return;
+  const d = document.getElementById('tr_handover_date').value;
+  const y = Number(document.getElementById('tr_lease_years').value);
+  if(!d || !y){ el.value = ''; return; }
+  const dt = new Date(d + 'T00:00:00');
+  dt.setFullYear(dt.getFullYear() + y);
+  dt.setDate(dt.getDate() - 1);
+  el.value = dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
+}
+function trRentalPopulateMenus(){
+  const fill = (id, key)=>{
+    const sel = document.getElementById(id); if(!sel) return;
+    const cur = sel.value;
+    const list = menuGetList(key).slice();
+    if(cur && !list.includes(cur)) list.push(cur);
+    sel.innerHTML = '<option value="">（未選）</option>' + list.map(o=>`<option value="${menuEsc(o)}">${menuEsc(o)}</option>`).join('');
+    sel.value = cur || '';
+  };
+  fill('tr_mgmt_company','tr_mgmt_company');
+  fill('tr_guarantee','r_hoshoukaisha');
+}
+function trTypeChanged(){
+  trLegacyRental = false;
+  toggleTrackerType();
+  if($('tr_type') === '賃貸' && !editingCaseId) trApplyRentalDefaults();
+}
+function trRentalKindChanged(){
+  toggleTrackerType();
+  if(!editingCaseId) trApplyRentalDefaults();
+}
+/* 新增案子時：自社物件的擔當預設「公司」（只有能看全部案件的人可以改；其他人維持自己的名字） */
+function trApplyRentalDefaults(){
+  const sel = document.getElementById('tr_staff'); if(!sel) return;
+  if(trackerCurrentUser && !trackerCurrentUser.viewAllCases) return;
+  const kind = document.getElementById('tr_rental_kind').value;
+  if(kind === '自社物件'){
+    if(![...sel.options].some(o=>o.value==='公司')) sel.insertAdjacentHTML('beforeend','<option>公司</option>');
+    sel.value = '公司';
+  }else if(sel.value === '公司' && sel.options.length){
+    sel.selectedIndex = 0;
+    if(trackerCurrentUser && [...sel.options].some(o=>o.value===trackerCurrentUser.name)) sel.value = trackerCurrentUser.name;
+  }
+}
+/* 自社物件：「物件」欄位打字搜尋物件資料（物件編號／地址），點選後帶入地址並記下物件編號 */
+function trPropertyAutocomplete(inputEl){
+  const box = inputEl.parentElement.querySelector('.tr-cust-suggest'); if(!box) return;
+  const noEl = document.getElementById('tr_property_no');
+  if(noEl && inputEl.dataset.picked !== inputEl.value) noEl.value = ''; // 又手動改過文字，原本選的物件編號就不算了
+  const active = $('tr_type') === '賃貸' && !trLegacyRental && document.getElementById('tr_rental_kind').value === '自社物件';
+  if(!active){ box.style.display = 'none'; return; }
+  if(typeof ppInitData === 'function' && trackerDB) ppInitData();
+  if(typeof mrPropertyListLoaded === 'undefined' || !mrPropertyListLoaded){
+    box.innerHTML = '<div class="tr-cust-suggest-item" style="color:#888;cursor:default;">物件資料載入中…請稍候幾秒再試一次</div>';
+    box.style.display = 'block'; return;
+  }
+  const kw = (inputEl.value||'').trim();
+  let m = mrPropertyList.filter(p => !kw || (p.property_no||'').includes(kw) || (p.address||'').includes(kw)).slice(0,60);
+  const esc = s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  box.innerHTML = m.length ? m.map(p=>`<div class="tr-cust-suggest-item" data-no="${esc(p.property_no)}" data-addr="${esc(p.address)}" onmousedown="trSelectProperty(this)">${esc(p.address||'(無地址)')}　（${esc(p.property_no)}）</div>`).join('')
+    : '<div class="tr-cust-suggest-item" style="color:#888;cursor:default;">找不到符合的物件。如果這不是我們管理的物件，請把「物件種類」改成「非自社物件」。</div>';
+  box.style.display = 'block';
+}
+function trSelectProperty(itemEl){
+  const box = itemEl.closest('.tr-cust-suggest');
+  const inp = document.getElementById('tr_property');
+  inp.value = itemEl.dataset.addr || itemEl.dataset.no || '';
+  inp.dataset.picked = inp.value;
+  document.getElementById('tr_property_no').value = itemEl.dataset.no || '';
+  box.style.display = 'none'; box.innerHTML = '';
+}
+function trHidePropSuggest(inputEl){
+  const box = inputEl.parentElement.querySelector('.tr-cust-suggest');
+  if(box) box.style.display = 'none';
+}
 function toggleTrackerType(){
   const isRental = $('tr_type') === '賃貸';
-  const feeRow = document.getElementById('tr_fee_row');
-  if(feeRow) feeRow.style.display = '';
-  const amtField = document.getElementById('tr_amount_field'); if(amtField) amtField.style.display = isRental ? 'none' : '';
-  const subtypeField = document.getElementById('tr_subtype_field');
-  const scrivenerField = document.getElementById('tr_scrivener_field');
-  if(subtypeField) subtypeField.style.display = isRental ? 'none' : '';
-  if(scrivenerField) scrivenerField.style.display = isRental ? 'none' : '';
+  const v2 = isRental && !trLegacyRental;
+  const kind = (document.getElementById('tr_rental_kind')||{}).value;
+  const show = (id, on)=>{ const el = document.getElementById(id); if(el) el.style.display = on ? '' : 'none'; };
+  show('tr_fee_row', !v2);
+  show('tr_amount_field', !isRental);
+  show('tr_subtype_field', !isRental);
+  show('tr_scrivener_field', !isRental);
+  show('trRentalBox', v2);
+  show('tr_payment_field', !v2);
+  show('tr_mgmt_field', v2 && kind === '非自社物件');
+  { const l = document.getElementById('tr_client_label'); if(l) l.textContent = isRental ? '租客姓名' : '客戶姓名'; }
+  const hint = document.getElementById('tr_property_hint');
+  if(hint) hint.style.display = (v2 && kind === '自社物件') ? '' : 'none';
+  if(v2){
+    trRentalPopulateMenus();
+    trUpdateLeaseEnd();
+    if(kind === '自社物件' && typeof ppInitData === 'function' && trackerDB) ppInitData();
+  }
 }
 
 /* 進度追蹤「客戶姓名」欄位的自動完成：打字篩選客戶清單（顯示「客戶姓名（客戶編號）」），
@@ -5770,6 +5938,12 @@ function resetTrackerForm(){
   });
   document.getElementById('tr_type').value = '売買';
   document.getElementById('tr_subtype').value = '自住';
+  trLegacyRental = false;
+  ['tr_property_no','tr_rent','tr_fee_entrust','tr_fee_entrust_date','tr_fee_ad','tr_fee_ad_date','tr_fee_broker','tr_fee_broker_date','tr_lease_end'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+  { const p=document.getElementById('tr_property'); if(p) delete p.dataset.picked; }
+  document.getElementById('tr_rental_kind').value = '自社物件';
+  document.getElementById('tr_lease_years').value = '2';
+  ['tr_mgmt_company','tr_guarantee'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
   ['tr_amount','tr_buyer_fee'].forEach(id=>{ const el=document.getElementById(id); if(el){ el.value=''; delete el.dataset.manual; } });
   document.getElementById('tr_seller_fee').value = '0';
   if(trackerCurrentUser && !trackerCurrentUser.viewAllCases){
@@ -5788,6 +5962,8 @@ function resetTrackerForm(){
 function saveCaseToTracker(){
   if(!trackerDB){ alert('資料庫尚未連線，請確認 Firebase 設定。'); return; }
   const isRental = $('tr_type') === '賃貸';
+  const rv2 = isRental && !trLegacyRental;
+  const numOrNull = id=>{ const v = document.getElementById(id).value; return v==='' ? null : Number(v); };
   const data = {
     type: $('tr_type'),
     subtype: isRental ? '' : $('tr_subtype'),
@@ -5803,11 +5979,29 @@ function saveCaseToTracker(){
     docs: $('tr_docs'),
     completed: $('tr_completed') === '是',
     amount: isRental ? null : (document.getElementById('tr_amount').value === '' ? null : Number($('tr_amount'))),
-    buyerFee: (document.getElementById('tr_buyer_fee').value === '' ? null : Number($('tr_buyer_fee'))),
-    sellerFee: (document.getElementById('tr_seller_fee').value === '' ? 0 : Number($('tr_seller_fee'))),
+    buyerFee: rv2 ? null : (document.getElementById('tr_buyer_fee').value === '' ? null : Number($('tr_buyer_fee'))),
+    sellerFee: rv2 ? 0 : (document.getElementById('tr_seller_fee').value === '' ? 0 : Number($('tr_seller_fee'))),
     note: $('tr_note'),
     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
   };
+  if(rv2){
+    Object.assign(data, {
+      rentalKind: $('tr_rental_kind'),
+      propertyNo: $('tr_rental_kind') === '自社物件' ? $('tr_property_no') : '',
+      mgmtCompany: $('tr_rental_kind') === '非自社物件' ? $('tr_mgmt_company') : '',
+      guarantee: $('tr_guarantee'),
+      rent: numOrNull('tr_rent'),
+      leaseYears: numOrNull('tr_lease_years'),
+      feeEntrust: numOrNull('tr_fee_entrust'), feeEntrustDate: $('tr_fee_entrust_date'),
+      feeAd: numOrNull('tr_fee_ad'), feeAdDate: $('tr_fee_ad_date'),
+      feeBroker: numOrNull('tr_fee_broker'), feeBrokerDate: $('tr_fee_broker_date')
+    });
+    data.payment = trRentalPaidAll(data) ? '全部到帳' : '未到帳';
+    if(data.completed){
+      const miss = trRentalItems(data).filter(i=>i.amt>0 && !i.date).map(i=>i.k);
+      if(miss.length){ alert('「' + miss.join('、') + '」還沒有填入金日，所以還不能標記為完成。\n請先填好入金日，或把「標記為完成」改回「否」。'); return; }
+    }
+  }
   if(!data.property && !data.client){
     alert('請至少填寫物件或客戶姓名。');
     return;
@@ -5842,6 +6036,16 @@ function editCase(id){
   document.getElementById('tr_docs').value = c.docs || '未收齊';
   document.getElementById('tr_completed').value = c.completed ? '是' : '否';
   document.getElementById('tr_note').value = c.note || '';
+  trLegacyRental = (c.type === '賃貸' && !c.rentalKind);
+  { const set=(id,v)=>{ const el=document.getElementById(id); if(el) el.value = (v==null ? '' : v); };
+    set('tr_property_no', c.propertyNo); set('tr_rental_kind', c.rentalKind || '自社物件');
+    { const p=document.getElementById('tr_property'); if(p) p.dataset.picked = c.property || ''; }
+    trRentalPopulateMenus();
+    set('tr_mgmt_company', c.mgmtCompany); set('tr_guarantee', c.guarantee);
+    set('tr_rent', c.rent); set('tr_lease_years', c.leaseYears == null ? 2 : c.leaseYears);
+    set('tr_fee_entrust', c.feeEntrust); set('tr_fee_entrust_date', c.feeEntrustDate);
+    set('tr_fee_ad', c.feeAd); set('tr_fee_ad_date', c.feeAdDate);
+    set('tr_fee_broker', c.feeBroker); set('tr_fee_broker_date', c.feeBrokerDate); }
   { const a=document.getElementById('tr_amount'), bf=document.getElementById('tr_buyer_fee'), sf=document.getElementById('tr_seller_fee');
     a.value = (c.amount==null) ? '' : c.amount;
     bf.value = (c.buyerFee==null) ? '' : c.buyerFee;
@@ -5865,12 +6069,14 @@ function deleteCase(id){
 }
 const CASE_FIELD_LABELS = { type:'類型', subtype:'用途', property:'物件', client:'客戶姓名', customerNo:'客戶編號', staff:'擔當人員', scrivener:'司法書士',
   explainDate:'講解契約日期', signDate:'簽約日期', handoverDate:'交屋／入居日期', payment:'款項到帳狀況', docs:'客戶資料是否收齊',
-  completed:'標記為完成', amount:'案件金額', buyerFee:'買方仲介手續費', sellerFee:'賣方仲介手續費', note:'備註' };
+  completed:'標記為完成', amount:'案件金額', buyerFee:'買方仲介手續費', sellerFee:'賣方仲介手續費', note:'備註',
+  rentalKind:'物件種類', mgmtCompany:'管理公司', guarantee:'保證公司', rent:'租金', leaseYears:'合約年限',
+  feeEntrust:'業務委託料', feeEntrustDate:'業務委託料入金日', feeAd:'廣告費', feeAdDate:'廣告費入金日', feeBroker:'仲介手数料', feeBrokerDate:'仲介手数料入金日' };
 function notifLogCase(action, oldC, newC, refId){
   const head = `${newC.property||''}${newC.client ? '／'+newC.client : ''}`;
   if(action==='create'){ notifLog('tr','create', `${head}（擔當：${newC.staff||'—'}，${newC.type||''}）`, refId); return; }
   const ch = [];
-  const fmt = (k,v)=>{ if(v===true) return '是'; if(v===false) return '否'; if(v==null||v==='') return '（空白）'; if(['amount','buyerFee','sellerFee'].includes(k)) return '¥'+Number(v).toLocaleString(); const t=String(v); return t.length>30?t.slice(0,30)+'…':t; };
+  const fmt = (k,v)=>{ if(v===true) return '是'; if(v===false) return '否'; if(v==null||v==='') return '（空白）'; if(['amount','buyerFee','sellerFee','rent','feeEntrust','feeAd','feeBroker'].includes(k)) return '¥'+Number(v).toLocaleString(); const t=String(v); return t.length>30?t.slice(0,30)+'…':t; };
   Object.keys(CASE_FIELD_LABELS).forEach(k=>{
     const a = oldC ? oldC[k] : undefined, b = newC[k];
     const na = (a==null||a===''||a===0||a===false) ? '' : String(a), nb = (b==null||b===''||b===0||b===false) ? '' : String(b);
@@ -5898,7 +6104,7 @@ function renderCaseCard(c){
         <div class="ctop">
           <div>
             <span class="cname">${c.property || '(未填物件)'}　${c.client?'／'+c.client:''}</span>
-            <div class="cmeta">${c.type}${c.subtype?'／'+c.subtype:''}　擔當：${c.staff}　${c.scrivener?'司法書士：'+c.scrivener:''}</div>
+            <div class="cmeta">${c.type}${c.rentalKind?'／'+c.rentalKind:''}${c.subtype?'／'+c.subtype:''}　擔當：${c.staff}　${c.scrivener?'司法書士：'+c.scrivener:''}</div>
           </div>
           <span class="stage-badge stage-${stage}">${stage}</span>
         </div>
@@ -5906,6 +6112,8 @@ function renderCaseCard(c){
           講解契約：${c.explainDate||'－'}　簽約：${c.signDate||'－'}　交屋：${c.handoverDate||'－'}　款項：${c.payment||'－'}　資料：${c.docs||'－'}
         </div>
         ${(c.amount!=null || c.buyerFee!=null || c.sellerFee) ? `<div class="cmeta">${c.amount!=null?'案件金額：¥'+Number(c.amount).toLocaleString()+'　':''}${c.buyerFee!=null?'買方仲介手續費：¥'+Number(c.buyerFee).toLocaleString()+'　':''}${c.sellerFee?'賣方仲介手續費：¥'+Number(c.sellerFee).toLocaleString():''}</div>` : ''}
+        ${trIsRentalV2(c) ? `<div class="cmeta">${c.mgmtCompany?'管理公司：'+c.mgmtCompany+'　':''}${c.guarantee?'保證公司：'+c.guarantee+'　':''}${c.rent!=null?'租金：¥'+Number(c.rent).toLocaleString()+'　':''}${c.leaseYears?'合約：'+c.leaseYears+'年':''}</div>
+        <div class="cmeta">${trRentalItems(c).filter(i=>i.amt>0).map(i=>i.k+'：¥'+i.amt.toLocaleString()+'（'+(i.date?'入金 '+i.date:'未入金')+'）').join('　') || '收入金額尚未填寫'}</div>` : ''}
         ${warns.length ? `<div class="warn-tags">${warns.map(w=>`<span class="warn-tag">${w}</span>`).join('')}</div>` : ''}
         ${c.note?`<div class="cmeta">備註：${c.note}</div>`:''}
         <div class="nexthint">💡 ${hint}</div>
@@ -12899,7 +13107,8 @@ const MENU_DEFAULTS = {
   r_hoshoukaisha: ['アーク保証会社','GTN'],
   ca_reason: ['帰省','住替','転勤','転職','卒業','その他'],
   tr_subtype: ['自住','投資','民宿'],
-  tr_payment: ['未到帳','訂金到帳','部分到帳','全部到帳']
+  tr_payment: ['未到帳','訂金到帳','部分到帳','全部到帳'],
+  tr_mgmt_company: []
 };
 let menuLists = {};
 let menuUnsub = null;
@@ -12980,6 +13189,7 @@ function menuApplyToLiveUI(){
   menuPopulateSelect('ca_reason', 'ca_reason');
   menuPopulateSelect('tr_subtype', 'tr_subtype');
   menuPopulateSelect('tr_payment', 'tr_payment');
+  if(typeof trRentalPopulateMenus === 'function') trRentalPopulateMenus();
   // 總帳「額外收入」類別是動態渲染的，資料變了讓它們重新畫一次即可
   GL_CATEGORIES = menuGetList('gl_extra_categories');
   if(typeof glRenderExtra === 'function'){
@@ -13481,13 +13691,17 @@ function pfRuleText(rule){
   if(!t.length) return '無業績獎金';
   return (rule.mode==='progressive'?'累進（只對超過的部分抽成）':'整額（達到哪一級就整筆套用該比例）')+'：'+t.map(x=>`超過${Number(x.from).toLocaleString()}→${x.rate}%`).join('、');
 }
+/* 業績表：賃貸新版案件（有 rentalKind）以「最後一筆入金日」歸月，收入＝業務委託料＋廣告費＋仲介手数料；其他案件維持原本算法 */
+function pfHasFee(c){ return trIsRentalV2(c) ? trRentalTotal(c) > 0 : (c.buyerFee!=null || c.sellerFee); }
+function pfDateOf(c, basis){ return trIsRentalV2(c) ? trRentalPayDate(c) : c[basis]; }
+function pfRentalOf(c){ return trIsRentalV2(c) ? trRentalTotal(c) : 0; }
 let pfSelectedName = null;
 function pfRender(){
   const sumBox = document.getElementById('pfSummary'); if(!sumBox) return;
   const ym = document.getElementById('pf_month').value;
   const basis = document.getElementById('pf_basis').value;
   const doneOnly = document.getElementById('pf_scope').value==='done';
-  const cases = (typeof trackerCasesCache!=='undefined' ? trackerCasesCache : []).filter(c=>(c.buyerFee!=null || c.sellerFee));
+  const cases = (typeof trackerCasesCache!=='undefined' ? trackerCasesCache : []).filter(c=>pfHasFee(c));
   const names = new Set((typeof trackerStaffList!=='undefined'?trackerStaffList:[]).map(s=>s.name));
   hrEmployees.forEach(e=>{ if(e.sales_name) names.add(e.sales_name); });
   cases.forEach(c=>{ if(c.staff) names.add(c.staff); });
@@ -13495,26 +13709,28 @@ function pfRender(){
   const rows = [], detail = [];
   [...names].forEach(name=>{
     const mine = cases.filter(c=>c.staff===name && (!doneOnly || c.completed));
-    const inMonth = mine.filter(c=>c[basis] && String(c[basis]).slice(0,7)===ym);
-    noDate += mine.filter(c=>!c[basis]).length;
+    const inMonth = mine.filter(c=>pfDateOf(c,basis) && String(pfDateOf(c,basis)).slice(0,7)===ym);
+    noDate += mine.filter(c=>!pfDateOf(c,basis)).length;
     const buyer = inMonth.reduce((s,c)=>s+(Number(c.buyerFee)||0),0);
     const seller = inMonth.reduce((s,c)=>s+(Number(c.sellerFee)||0),0);
-    const perf = Math.round((buyer+seller)/1.1);
+    const rental = inMonth.reduce((s,c)=>s+pfRentalOf(c),0);
+    const perf = Math.round((buyer+seller+rental)/1.1);
+    const isCo = (name === '公司');
     const {emp, rule, custom} = pfRuleFor(name);
-    const {bonus, rate} = pfCalcBonus(perf, rule);
-    const bInfo = hrBaseFor(emp, ym);
+    const {bonus, rate} = isCo ? {bonus:0, rate:0} : pfCalcBonus(perf, rule);
+    const bInfo = isCo ? {amount:0, fromHistory:true} : hrBaseFor(emp, ym);
     const base = bInfo.amount;
-    rows.push({name, n:inMonth.length, buyer, seller, perf, rate, bonus, base, baseSet:bInfo.fromHistory, pay:base+bonus, custom, hasEmp:!!emp});
+    rows.push({name, n:inMonth.length, buyer, seller, rental, perf, rate, bonus, base, baseSet:bInfo.fromHistory, pay:base+bonus, custom, hasEmp:!!emp});
     if(inMonth.length) detail.push({name, list:inMonth});
   });
   rows.sort((a,b)=>b.perf-a.perf || a.name.localeCompare(b.name));
-  const tot = rows.reduce((t,r)=>({n:t.n+r.n,buyer:t.buyer+r.buyer,seller:t.seller+r.seller,perf:t.perf+r.perf,bonus:t.bonus+r.bonus,base:t.base+r.base,pay:t.pay+r.pay}),{n:0,buyer:0,seller:0,perf:0,bonus:0,base:0,pay:0});
-  sumBox.innerHTML = '<table class="pf-table"><thead><tr><th>業務</th><th class="num">案件數</th><th class="num">買方手續費</th><th class="num">賣方手續費</th><th class="num">總業績</th><th class="num">抽成</th><th class="num">業績獎金</th><th class="num">底薪</th><th class="num">本月薪資</th><th>抽成公式</th></tr></thead><tbody>'
-    + rows.map(r=>`<tr><td><b>${hrEsc(r.name)}</b></td><td class="num">${r.n}</td><td class="num">${hrYen(r.buyer)}</td><td class="num">${hrYen(r.seller)}</td><td class="num">${hrYen(r.perf)}</td><td class="num">${r.rate?r.rate+'%':'－'}</td><td class="num">${hrYen(r.bonus)}</td><td class="num">${hrYen(r.base)}${r.baseSet?'':'<br><span style="font-size:10px;color:#b35a00;">（預設，未設定）</span>'}</td><td class="num"><b>${hrYen(r.pay)}</b></td><td><button class="btn small secondary" data-name="${hrEsc(r.name)}" onclick="pfOpenRule(this.dataset.name)">${r.custom?'個人公式':'預設制度'}・設定</button></td></tr>`).join('')
-    + `<tr class="pf-total"><td>合計</td><td class="num">${tot.n}</td><td class="num">${hrYen(tot.buyer)}</td><td class="num">${hrYen(tot.seller)}</td><td class="num">${hrYen(tot.perf)}</td><td></td><td class="num">${hrYen(tot.bonus)}</td><td class="num">${hrYen(tot.base)}</td><td class="num">${hrYen(tot.pay)}</td><td></td></tr></tbody></table>`;
-  document.getElementById('pfWarn').textContent = noDate ? `有 ${noDate} 筆已填手續費的案件，沒有填「${basis==='handoverDate'?'交屋／入居日期':'簽約日期'}」，所以沒有歸入任何月份。` : '';
-  document.getElementById('pfDetail').innerHTML = detail.length ? detail.map(d=>`<details open style="margin-bottom:10px;"><summary style="cursor:pointer;font-weight:700;">${hrEsc(d.name)}（${d.list.length} 筆）</summary><table class="pf-table"><thead><tr><th>物件</th><th>客戶</th><th>簽約日</th><th>交屋日</th><th class="num">買方手續費</th><th class="num">賣方手續費</th><th class="num">案件業績</th></tr></thead><tbody>`
-    + d.list.map(c=>`<tr><td>${hrEsc(c.property)}</td><td>${hrEsc(c.client)}</td><td>${hrEsc(c.signDate||'－')}</td><td>${hrEsc(c.handoverDate||'－')}</td><td class="num">${hrYen(c.buyerFee)}</td><td class="num">${hrYen(c.sellerFee)}</td><td class="num">${hrYen(((Number(c.buyerFee)||0)+(Number(c.sellerFee)||0))/1.1)}</td></tr>`).join('')
+  const tot = rows.reduce((t,r)=>({n:t.n+r.n,buyer:t.buyer+r.buyer,seller:t.seller+r.seller,rental:t.rental+r.rental,perf:t.perf+r.perf,bonus:t.bonus+r.bonus,base:t.base+r.base,pay:t.pay+r.pay}),{n:0,buyer:0,seller:0,rental:0,perf:0,bonus:0,base:0,pay:0});
+  sumBox.innerHTML = '<table class="pf-table"><thead><tr><th>業務</th><th class="num">案件數</th><th class="num">買方手續費</th><th class="num">賣方手續費</th><th class="num">賃貸收入</th><th class="num">總業績</th><th class="num">抽成</th><th class="num">業績獎金</th><th class="num">底薪</th><th class="num">本月薪資</th><th>抽成公式</th></tr></thead><tbody>'
+    + rows.map(r=>`<tr><td><b>${hrEsc(r.name)}</b></td><td class="num">${r.n}</td><td class="num">${hrYen(r.buyer)}</td><td class="num">${hrYen(r.seller)}</td><td class="num">${hrYen(r.rental)}</td><td class="num">${hrYen(r.perf)}</td><td class="num">${r.rate?r.rate+'%':'－'}</td><td class="num">${hrYen(r.bonus)}</td><td class="num">${hrYen(r.base)}${r.baseSet?'':'<br><span style="font-size:10px;color:#b35a00;">（預設，未設定）</span>'}</td><td class="num"><b>${hrYen(r.pay)}</b></td><td>${r.name==='公司' ? '<span style="color:#888;font-size:12px;">自社案件（不算薪資）</span>' : `<button class="btn small secondary" data-name="${hrEsc(r.name)}" onclick="pfOpenRule(this.dataset.name)">${r.custom?'個人公式':'預設制度'}・設定</button>`}</td></tr>`).join('')
+    + `<tr class="pf-total"><td>合計</td><td class="num">${tot.n}</td><td class="num">${hrYen(tot.buyer)}</td><td class="num">${hrYen(tot.seller)}</td><td class="num">${hrYen(tot.rental)}</td><td class="num">${hrYen(tot.perf)}</td><td></td><td class="num">${hrYen(tot.bonus)}</td><td class="num">${hrYen(tot.base)}</td><td class="num">${hrYen(tot.pay)}</td><td></td></tr></tbody></table>`;
+  document.getElementById('pfWarn').textContent = noDate ? `有 ${noDate} 筆已填手續費的案件，沒有填「${basis==='handoverDate'?'交屋／入居日期':'簽約日期'}」（賃貸新版案件則是「入金日」還沒填齊），所以沒有歸入任何月份。` : '';
+  document.getElementById('pfDetail').innerHTML = detail.length ? detail.map(d=>`<details open style="margin-bottom:10px;"><summary style="cursor:pointer;font-weight:700;">${hrEsc(d.name)}（${d.list.length} 筆）</summary><table class="pf-table"><thead><tr><th>物件</th><th>客戶</th><th>簽約日</th><th>交屋日</th><th>最後入金日</th><th class="num">買方手續費</th><th class="num">賣方手續費</th><th class="num">賃貸收入</th><th class="num">案件業績</th></tr></thead><tbody>`
+    + d.list.map(c=>`<tr><td>${hrEsc(c.property)}</td><td>${hrEsc(c.client)}</td><td>${hrEsc(c.signDate||'－')}</td><td>${hrEsc(c.handoverDate||'－')}</td><td>${hrEsc(trIsRentalV2(c) ? (trRentalPayDate(c)||'－') : '－')}</td><td class="num">${hrYen(c.buyerFee)}</td><td class="num">${hrYen(c.sellerFee)}</td><td class="num">${hrYen(pfRentalOf(c))}</td><td class="num">${hrYen(((Number(c.buyerFee)||0)+(Number(c.sellerFee)||0)+pfRentalOf(c))/1.1)}</td></tr>`).join('')
     + '</tbody></table></details>').join('') : '<p style="color:#888;">這個月沒有符合條件的案件。</p>';
   try{ pfRenderTotal(); }catch(e){ console.error(e); }
   if(pfSelectedName) pfOpenRule(pfSelectedName, true);
@@ -13564,26 +13780,26 @@ function pfRenderTotal(){
   if(from>to){ const t=from; from=to; to=t; }
   const basis = document.getElementById('pf_basis').value;
   const doneOnly = document.getElementById('pf_scope').value==='done';
-  const cases = (typeof trackerCasesCache!=='undefined' ? trackerCasesCache : []).filter(c=>(c.buyerFee!=null || c.sellerFee) && (!doneOnly || c.completed));
-  const inRange = cases.filter(c=>c[basis] && String(c[basis]).slice(0,7)>=from && String(c[basis]).slice(0,7)<=to);
+  const cases = (typeof trackerCasesCache!=='undefined' ? trackerCasesCache : []).filter(c=>pfHasFee(c) && (!doneOnly || c.completed));
+  const inRange = cases.filter(c=>{ const d = pfDateOf(c,basis); return d && String(d).slice(0,7)>=from && String(d).slice(0,7)<=to; });
   const map = {};
   inRange.forEach(c=>{
     const nm = c.staff || '（未指定擔當）';
-    const o = map[nm] || (map[nm]={name:nm,n:0,buyer:0,seller:0});
-    o.n++; o.buyer += Number(c.buyerFee)||0; o.seller += Number(c.sellerFee)||0;
+    const o = map[nm] || (map[nm]={name:nm,n:0,buyer:0,seller:0,rental:0});
+    o.n++; o.buyer += Number(c.buyerFee)||0; o.seller += Number(c.sellerFee)||0; o.rental += pfRentalOf(c);
   });
-  const items = Object.values(map).map(o=>({...o, perf:Math.round((o.buyer+o.seller)/1.1)})).sort((a,b)=>b.perf-a.perf||b.n-a.n);
+  const items = Object.values(map).map(o=>({...o, perf:Math.round((o.buyer+o.seller+o.rental)/1.1)})).sort((a,b)=>b.perf-a.perf||b.n-a.n);
   items.forEach((i,k)=>{ i.color = PF_COLORS[k%PF_COLORS.length]; });
-  const tot = items.reduce((t,i)=>({n:t.n+i.n,buyer:t.buyer+i.buyer,seller:t.seller+i.seller,perf:t.perf+i.perf}),{n:0,buyer:0,seller:0,perf:0});
+  const tot = items.reduce((t,i)=>({n:t.n+i.n,buyer:t.buyer+i.buyer,seller:t.seller+i.seller,rental:t.rental+i.rental,perf:t.perf+i.perf}),{n:0,buyer:0,seller:0,rental:0,perf:0});
   const pct = (v,t)=> t>0 ? (v/t*100).toFixed(1)+'%' : '－';
   const dot = c=>`<span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${c};margin-right:6px;"></span>`;
   const nm = from.replace('-','年')+'月 ～ '+to.replace('-','年')+'月';
-  let noDate = (typeof trackerCasesCache!=='undefined' ? trackerCasesCache : []).filter(c=>(c.buyerFee!=null || c.sellerFee) && !c[basis]).length;
+  let noDate = (typeof trackerCasesCache!=='undefined' ? trackerCasesCache : []).filter(c=>pfHasFee(c) && !pfDateOf(c,basis)).length;
   box.innerHTML = `
     <div style="display:flex;gap:28px;flex-wrap:wrap;margin-bottom:10px;">
       <div><div style="font-size:12px;color:#666;">期間：${nm}</div><div style="font-size:12px;color:#666;margin-top:6px;">公司總業績</div><div style="font-size:26px;font-weight:800;">${hrYen(tot.perf)}</div></div>
       <div><div style="font-size:12px;color:#666;margin-top:20px;">總案件數</div><div style="font-size:26px;font-weight:800;">${tot.n} 件</div></div>
-      <div><div style="font-size:12px;color:#666;margin-top:20px;">買方手續費／賣方手續費</div><div style="font-size:15px;font-weight:700;margin-top:8px;">${hrYen(tot.buyer)}／${hrYen(tot.seller)}</div></div>
+      <div><div style="font-size:12px;color:#666;margin-top:20px;">買方手續費／賣方手續費／賃貸收入</div><div style="font-size:15px;font-weight:700;margin-top:8px;">${hrYen(tot.buyer)}／${hrYen(tot.seller)}／${hrYen(tot.rental)}</div></div>
     </div>
     ${noDate?`<div style="font-size:12px;color:#b35a00;margin-bottom:6px;">另有 ${noDate} 筆已填手續費但沒有填「${basis==='handoverDate'?'交屋／入居日期':'簽約日期'}」的案件，未納入統計。</div>`:''}
     ${items.length ? `
