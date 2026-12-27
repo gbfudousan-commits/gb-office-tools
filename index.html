@@ -5883,13 +5883,14 @@ function trCoerceForField(f, v){
   return v;
 }
 const TR_PROP_MAP = [
-  {k:'租客',     words:['租客','入居者','借主'],          get:c=>c.client},
+  {k:'租客',     words:['入居者姓名','租客姓名','租客','借主'], get:c=>c.client},
   {k:'租金',     words:['租金'],                           get:c=>c.rent},
-  {k:'管理費',   words:['管理費','共益費'],                get:c=>c.mgmtFee},
+  {k:'共益費',   words:['共益費'],                         get:c=>c.mgmtFee},
   {k:'敷金',     words:['敷金'],                           get:c=>c.deposit},
   {k:'礼金',     words:['礼金'],                           get:c=>c.keyMoney},
   {k:'水道代',   words:['水道代','水道費'],                get:c=>c.waterFee},
   {k:'入居日',   words:['入居日','入住日'],                get:c=>c.handoverDate},
+  {k:'合約開始日', words:['合約開始','契約開始'],            get:c=>c.handoverDate},
   {k:'合約到期日', words:['合約到期','契約満了','到期日'],  get:c=>trLeaseEndOf(c.handoverDate, c.leaseYears)},
   {k:'保證公司', words:['保證公司','保証会社','保証会社'],  get:c=>c.guarantee},
   {k:'管理公司', words:['管理公司','管理会社'],             get:c=>c.mgmtCompany, externalOnly:true}
@@ -7947,9 +7948,9 @@ async function ppAddRentalFields(){
     {label:'礼金', type:'number', words:['礼金']},
     {label:'入居日', type:'date', words:['入居日','入住日']},
     {label:'合約到期日', type:'date', words:['合約到期','契約満了','到期日']},
-    {label:'租客姓名', type:'text', words:['租客','入居者','借主']},
+    {label:'入居者姓名', type:'text', words:['入居者姓名','租客姓名','租客','借主']},
     {label:'租金', type:'number', words:['租金']},
-    {label:'管理費・共益費', type:'number', words:['管理費','共益費']},
+    {label:'共益費', type:'number', words:['共益費']},
     {label:'水道代', type:'number', words:['水道代','水道費']},
     {label:'保證公司', type:'text', words:['保證公司','保証会社']},
     {label:'管理公司', type:'text', words:['管理公司','管理会社']}
