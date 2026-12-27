@@ -2769,6 +2769,7 @@
       <div class="save-bar">
         <button class="btn primary" onclick="saveFieldSettings()">儲存變更</button>
         <span id="pp-saveStatusBar" class="save-status saved">✓ 已儲存</span>
+        <button type="button" class="btn small" onclick="ppAddRentalFields()">＋ 補上賃貸需要的欄位</button>
         <button type="button" class="btn small" onclick="gbOpenSettingsHistory('properties_field_config')">🕘 修改紀錄／還原</button>
       </div>
       <div id="pp-sectionsContainer"></div>
@@ -7837,6 +7838,40 @@ function markDirty(){
   settingsDirty = true;
   const el = document.getElementById('pp-saveStatusBar');
   if(el){ el.textContent = '● 尚未儲存的變更'; el.className = 'save-status dirty'; }
+}
+/* 一鍵補上「進度追蹤・賃貸」要回寫的欄位（已經有的不會重複新增），並確保「利用型態」有賃貸相關選項 */
+async function ppAddRentalFields(){
+  if(!ppCanManageAll()){ alert('您沒有編輯欄位設定的權限。'); return; }
+  if(!ppFieldConfigLoaded){ alert('欄位設定還沒載入完成，請稍候再試。'); return; }
+  const want = [
+    {label:'敷金', type:'number', words:['敷金']},
+    {label:'礼金', type:'number', words:['礼金']},
+    {label:'入居日', type:'date', words:['入居日','入住日']},
+    {label:'合約到期日', type:'date', words:['合約到期','契約満了','到期日']},
+    {label:'租客姓名', type:'text', words:['租客','入居者','借主']},
+    {label:'租金', type:'number', words:['租金']},
+    {label:'管理費・共益費', type:'number', words:['管理費','共益費']},
+    {label:'水道代', type:'number', words:['水道代','水道費']},
+    {label:'保證公司', type:'text', words:['保證公司','保証会社']},
+    {label:'管理公司', type:'text', words:['管理公司','管理会社']}
+  ];
+  const toAdd = want.filter(w=>!trFindPropField(w.words));
+  const usage = trFindPropField(['利用型態']);
+  const needOpts = (usage && (usage.type==='select' || usage.type==='multiselect'))
+    ? ['賃貸中','非自社物件','已售出／終止代管'].filter(o=>!(usage.options||[]).includes(o)) : [];
+  if(!toAdd.length && !needOpts.length){ alert('賃貸需要的欄位都已經有了，不用補。'); return; }
+  const anchor = trFindPropField(['租金']) || fieldConfig.find(f=>f.sectionId);
+  const secId = anchor ? anchor.sectionId : (sections.find(s=>s.type!=='subtable')||{}).id;
+  const subId = anchor ? (anchor.subsectionId||null) : null;
+  if(!secId){ alert('找不到可以放新欄位的大分類，請先新增一個大分類。'); return; }
+  const secName = (sections.find(s=>s.id===secId)||{}).name || '';
+  if(!confirm('將在「'+secName+'」分類新增這些欄位：\n'+(toAdd.length ? toAdd.map(w=>'・'+w.label).join('\n') : '（不需要新增欄位）')
+      + (needOpts.length ? '\n\n並在「'+usage.label+'」加上選項：'+needOpts.join('、') : '') + '\n\n確定嗎？（可以用「修改紀錄／還原」復原）')) return;
+  toAdd.forEach((w,i)=>{ fieldConfig.push({id:'f_'+Date.now()+'_'+i, label:w.label, type:w.type, sectionId:secId, subsectionId:subId}); });
+  if(needOpts.length){ usage.options = (usage.options||[]).concat(needOpts); }
+  await saveFieldSettings();
+  renderFieldSettings();
+  alert('已新增完成。');
 }
 async function saveFieldSettings(){
   if(!ppCanManageAll()){
