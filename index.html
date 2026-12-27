@@ -2597,6 +2597,14 @@
         <div id="trRenewalList"></div>
       </fieldset>
 
+      <fieldset id="trLeaseBox" style="display:none;">
+        <legend id="trLeaseTitle">🏠 租賃中的案件</legend>
+        <details>
+          <summary style="cursor:pointer;font-size:13px;color:#555;">已經完成（入金都收齊）、還沒退租的賃貸案子，主清單不會顯示，要退租請從這裡按。點一下展開。</summary>
+          <div id="trLeaseList" style="margin-top:8px;overflow-x:auto;"></div>
+        </details>
+      </fieldset>
+
       <fieldset id="trackerListBox" style="display:none;">
         <legend>所有案子（即時同步，同事看到的都是同一份）</legend>
         <div class="row">
@@ -6361,6 +6369,21 @@ function trRenewalItems(today){
   out.sort((a,b)=>a.termEnd.localeCompare(b.termEnd));
   return out;
 }
+/* 「租賃中」清單：已標記完成、還沒退租的新版賃貸案子（主清單預設只顯示未完成，所以另外放一份，退租從這裡按） */
+function trRenderLeaseBox(){
+  const box = document.getElementById('trLeaseBox'); if(!box) return;
+  const listVisible = document.getElementById('trackerListBox') && document.getElementById('trackerListBox').style.display !== 'none';
+  const items = (typeof trackerCasesCache!=='undefined' ? trackerCasesCache : []).filter(c=>trIsRentalV2(c) && c.completed && !c.moveOutDate && c.handoverDate);
+  if(!items.length || !listVisible){ box.style.display = 'none'; return; }
+  box.style.display = '';
+  document.getElementById('trLeaseTitle').textContent = '🏠 租賃中的案件（' + items.length + ' 件）';
+  const esc = s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  items.sort((a,b)=>(trLeaseEndOf(a.handoverDate,a.leaseYears)||'9999').localeCompare(trLeaseEndOf(b.handoverDate,b.leaseYears)||'9999'));
+  document.getElementById('trLeaseList').innerHTML = '<table class="tr-income-table" style="max-width:none;"><thead><tr><th>物件</th><th>租客</th><th>擔當</th><th>入居日</th><th>合約到期日</th><th></th></tr></thead><tbody>'
+    + items.map(c=>`<tr><td>${esc(c.property)}</td><td>${esc(c.client)}</td><td>${esc(c.staff)}</td><td>${esc(c.handoverDate)}</td><td>${esc(trLeaseEndOf(c.handoverDate,c.leaseYears)||'－')}</td>
+      <td style="white-space:nowrap;"><button class="btn small" style="background:#e67e22;border-color:#e67e22;" onclick="trMoveOutOpen('${c.id}')">退租</button> <button class="btn small secondary" onclick="editCase('${c.id}')">編輯</button></td></tr>`).join('')
+    + '</tbody></table>';
+}
 function trRenderRenewalBox(){
   const box = document.getElementById('trRenewalBox'); if(!box) return;
   const items = trRenewalItems();
@@ -6490,7 +6513,7 @@ async function trMoveOutSubmit(caseId){
   alert('退租處理完成。\n\n' + lines.join('\n'));
 }
 function renderCaseList(){
-  try{ trRenderRenewalBox(); }catch(e){ console.error(e); }
+  try{ trRenderRenewalBox(); trRenderLeaseBox(); }catch(e){ console.error(e); }
   const container = document.getElementById('caseListContainer');
   if(!container) return;
   const typeFilter = $('tr_filter_type');
