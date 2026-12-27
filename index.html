@@ -5852,6 +5852,141 @@ function trHidePropSuggest(inputEl){
   const box = inputEl.parentElement.querySelector('.tr-cust-suggest');
   if(box) box.style.display = 'none';
 }
+/* ===== 賃貸（新版）存檔時的自動建檔／回寫 ===== */
+function trWaitFor(cond, ms){
+  return new Promise(res=>{ const t0 = Date.now(); (function chk(){ if(cond() || Date.now()-t0 > ms) return res(!!cond()); setTimeout(chk, 150); })(); });
+}
+function trLeaseEndOf(handover, years){
+  if(!handover || !years) return '';
+  const dt = new Date(handover + 'T00:00:00'); if(isNaN(dt)) return '';
+  dt.setFullYear(dt.getFullYear() + Number(years)); dt.setDate(dt.getDate() - 1);
+  return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
+}
+/* 依欄位名稱在「物件資料」的欄位設定裡找對應欄位（先找名稱完全相同，再找名稱包含關鍵字） */
+function trFindPropField(words){
+  const cands = (typeof fieldConfig!=='undefined' ? fieldConfig : []).filter(f=>!['formula','serial','subtable','file'].includes(f.type));
+  for(const w of words){ const f = cands.find(x=>String(x.label||'').trim()===w); if(f) return f; }
+  for(const w of words){ const f = cands.find(x=>String(x.label||'').includes(w)); if(f) return f; }
+  return null;
+}
+function trCoerceForField(f, v){
+  if(f.type==='number') return Number(v);
+  if((f.type==='select' || f.type==='radio') && Array.isArray(f.options) && f.options.length && !f.options.includes(v)) return undefined;
+  if(f.type==='multiselect'){ if(Array.isArray(f.options) && f.options.length && !f.options.includes(v)) return undefined; return [v]; }
+  return v;
+}
+const TR_PROP_MAP = [
+  {k:'租客',     words:['租客','入居者','借主'],          get:c=>c.client},
+  {k:'租金',     words:['租金'],                           get:c=>c.rent},
+  {k:'管理費',   words:['管理費','共益費'],                get:c=>c.mgmtFee},
+  {k:'敷金',     words:['敷金'],                           get:c=>c.deposit},
+  {k:'礼金',     words:['礼金'],                           get:c=>c.keyMoney},
+  {k:'水道代',   words:['水道代','水道費'],                get:c=>c.waterFee},
+  {k:'入居日',   words:['入居日','入住日'],                get:c=>c.handoverDate},
+  {k:'合約到期日', words:['合約到期','契約満了','到期日'],  get:c=>trLeaseEndOf(c.handoverDate, c.leaseYears)},
+  {k:'保證公司', words:['保證公司','保証会社','保証会社'],  get:c=>c.guarantee},
+  {k:'管理公司', words:['管理公司','管理会社'],             get:c=>c.mgmtCompany, externalOnly:true}
+];
+/* 依案件內容算出要寫進物件資料的欄位；rep 會記下「寫了哪些」「找不到哪些」 */
+function trBuildPropUpdate(c, rec, external, rep){
+  const upd = {};
+  TR_PROP_MAP.forEach(m=>{
+    if(m.externalOnly && !external) return;
+    const v = m.get(c);
+    if(v==null || v==='' || (typeof v==='number' && isNaN(v))) return;
+    const f = trFindPropField(m.words);
+    if(!f){ rep.missing.push(m.k); return; }
+    const cv = trCoerceForField(f, v);
+    if(cv===undefined){ rep.missing.push(m.k+'（「'+f.label+'」沒有「'+v+'」這個選項）'); return; }
+    upd[f.id] = cv; rep.written.push(f.label);
+  });
+  const uf = trFindPropField(['利用型態']);
+  if(uf){
+    const opts = Array.isArray(uf.options) ? uf.options : [];
+    const has = o => !opts.length || opts.includes(o);
+    const cur = rec ? rec[uf.id] : null;
+    let arr = Array.isArray(cur) ? cur.slice() : (cur ? [cur] : []);
+    if(external){
+      const tag = has('非自社物件') ? '非自社物件' : (has('賃貸中') ? '賃貸中' : '');
+      if(tag){ if(!arr.includes(tag)) arr.push(tag); }
+      else rep.missing.push('利用型態');
+    }else{
+      arr = arr.filter(x=>x!=='募集中');
+      if(has('賃貸中')){ if(!arr.includes('賃貸中')) arr.push('賃貸中'); } else rep.missing.push('利用型態（沒有「賃貸中」選項）');
+    }
+    upd[uf.id] = (uf.type==='multiselect') ? arr : (arr[arr.length-1] || '');
+    rep.written.push(uf.label);
+  }else rep.missing.push('利用型態');
+  return upd;
+}
+/* 租客：沒有從清單選客戶時，自動建立（或沿用同名客戶）到「客戶資料」 */
+async function trEnsureTenantCustomer(data, rep){
+  if(!data.client || data.customerNo) return;
+  if(typeof ppInitData === 'function') ppInitData();
+  await trWaitFor(()=>typeof ppCustomerListLoaded!=='undefined' && ppCustomerListLoaded, 6000);
+  if(!(typeof ppCustomerListLoaded!=='undefined' && ppCustomerListLoaded)) throw new Error('客戶資料還沒載入完成，請稍後再按一次儲存（為了避免重複建立同名客戶）。');
+  const same = ppCustomerList.filter(x=>(x.customer_name||'').trim()===data.client.trim());
+  if(same.length){
+    if(confirm('客戶資料裡已經有「'+data.client+'」（'+same[0].customer_no+'）。\n\n按「確定」：沿用這位客戶\n按「取消」：另外新增一位同名客戶')){
+      data.customerNo = same[0].customer_no; rep.customer = '沿用既有客戶 '+same[0].customer_no; return;
+    }
+  }
+  const created = await ccQuickCreateCustomer(data.client.trim(), {is_tenant:true});
+  data.customerNo = created.customer_no; rep.customer = '新增客戶 '+created.customer_no+'（租客）';
+}
+/* 非自社物件：在物件資料新增一筆（有編號就改成更新） */
+async function trCreateExternalProperty(c, rep){
+  if(typeof ppInitData === 'function') ppInitData();
+  await trWaitFor(()=>typeof ppFieldConfigLoaded!=='undefined' && ppFieldConfigLoaded && mrPropertyListLoaded, 6000);
+  const serialField = fieldConfig.find(f=>f.type==='serial');
+  if(!serialField) throw new Error('物件資料的欄位設定裡找不到「物件編號」流水號欄位。');
+  const rec = {address: c.property};
+  const sub = {written:[], missing:[]};
+  Object.assign(rec, trBuildPropUpdate(c, null, true, sub));
+  if(c.staff && c.staff !== '公司') rec.staff_in_charge = c.staff;
+  rec.external = true;
+  let newNo = null;
+  await trackerDB.runTransaction(async (tx)=>{
+    const liveSerial = serialField;
+    const digits = liveSerial.serialDigits || 5;
+    let n = ppSerialNextEff(serialField);
+    for(let i=0;i<300;i++){
+      newNo = (liveSerial.serialPrefix||'') + String(n).padStart(digits,'0');
+      const exist = await tx.get(trackerDB.collection('properties').doc(newNo));
+      if(!exist.exists) break;
+      n++;
+    }
+    rec[serialField.id] = newNo;
+    tx.set(trackerDB.collection('properties').doc(newNo), rec);
+  });
+  notifLog('pp','create', newNo+'（'+c.property+'）　賃貸・非自社物件，由進度追蹤自動建立', newNo);
+  rep.property = '新增物件 '+newNo+'（非自社物件）';
+  rep.written = sub.written; rep.missing = sub.missing;
+  return newNo;
+}
+/* 把案件內容回寫到物件資料（自社：改成「賃貸中」並下架官網招租；非自社：更新該筆） */
+async function trSyncPropertyFromCase(c, rep){
+  if(!c.propertyNo) return;
+  if(typeof ppInitData === 'function') ppInitData();
+  await trWaitFor(()=>typeof ppFieldConfigLoaded!=='undefined' && ppFieldConfigLoaded && mrPropertyListLoaded, 6000);
+  const serialField = fieldConfig.find(f=>f.type==='serial');
+  const sid = serialField ? serialField.id : 'property_no';
+  const rec = (records||[]).find(r=>String(r[sid])===String(c.propertyNo));
+  if(!rec){ rep.skipped = '物件資料裡找不到物件 '+c.propertyNo+'，所以沒有回寫。'; return; }
+  const external = c.rentalKind === '非自社物件';
+  const mf = trFindPropField(['入居日','入住日']);
+  if(mf && rec[mf.id] && c.handoverDate && String(rec[mf.id]) > c.handoverDate){
+    rep.skipped = '物件資料上已經有更新的入居日（'+rec[mf.id]+'），這筆案件比較舊，所以沒有覆蓋物件資料。'; return;
+  }
+  const sub = {written:[], missing:[]};
+  const upd = trBuildPropUpdate(c, rec, external, sub);
+  if(!Object.keys(upd).length){ rep.missing = sub.missing; return; }
+  await trackerDB.collection('properties').doc(String(c.propertyNo)).update(upd);
+  const merged = {...rec, ...upd};
+  notifLog('pp','update', c.propertyNo+(rec.address?'（'+rec.address+'）':'')+'　由進度追蹤賃貸案件自動更新：'+sub.written.join('、'), c.propertyNo);
+  rep.written = sub.written; rep.missing = sub.missing; rep.property = rep.property || ('已更新物件 '+c.propertyNo);
+  try{ if(!external && window.gbListingAfterSave) await gbListingAfterSave(JSON.parse(JSON.stringify(rec)), merged); }catch(e){ console.warn('官網下架檢查失敗', e); }
+}
 function toggleTrackerType(){
   const isRental = $('tr_type') === '賃貸';
   const v2 = isRental && !trLegacyRental;
@@ -6024,15 +6159,44 @@ function saveCaseToTracker(){
     return;
   }
   const caseOld = editingCaseId ? (trackerCasesCache.find(x=>x.id===editingCaseId) || null) : null;
-  const promise = editingCaseId
-    ? trackerDB.collection('cases').doc(editingCaseId).update(data)
-    : trackerDB.collection('cases').add({...data, createdAt: firebase.firestore.FieldValue.serverTimestamp()});
-  promise.then(res=>{
-    notifLogCase(caseOld ? 'update' : 'create', caseOld, data, editingCaseId || (res && res.id) || '');
-    resetTrackerForm();
-  }).catch(err=>{
-    alert('儲存失敗：' + err.message);
-  });
+  const eid = editingCaseId;
+  if(rv2 && data.rentalKind === '自社物件' && !data.propertyNo){
+    alert('「自社物件」請從「物件」欄位打字搜尋，並點選清單裡的物件（這樣才能自動對應到物件資料）。\n如果搜尋不到，請先到「物件資料」新增這個物件。');
+    return;
+  }
+  (async ()=>{
+    const rep = {written:[], missing:[]};
+    try{
+      if(rv2){
+        await trEnsureTenantCustomer(data, rep);
+        if(data.rentalKind === '非自社物件'){
+          if(caseOld && caseOld.rentalKind === '非自社物件' && caseOld.propertyNo) data.propertyNo = caseOld.propertyNo;
+          else if(data.property) data.propertyNo = await trCreateExternalProperty(data, rep);
+        }
+      }
+      let res = null;
+      if(eid) await trackerDB.collection('cases').doc(eid).update(data);
+      else res = await trackerDB.collection('cases').add({...data, createdAt: firebase.firestore.FieldValue.serverTimestamp()});
+      notifLogCase(caseOld ? 'update' : 'create', caseOld, data, eid || (res && res.id) || '');
+      resetTrackerForm();
+    }catch(err){
+      alert('儲存失敗：' + err.message + (rep.customer || rep.property ? '\n\n（已經先建立的資料：' + [rep.customer, rep.property].filter(Boolean).join('、') + '。請再按一次儲存，系統會沿用它們，不會重複建立。）' : ''));
+      return;
+    }
+    if(rv2){
+      try{
+        // 非自社物件剛建立時，欄位已經一起寫好，不需要再更新一次
+        if(data.rentalKind === '自社物件' || (caseOld && caseOld.rentalKind === '非自社物件' && caseOld.propertyNo)) await trSyncPropertyFromCase(data, rep);
+      }catch(err){ rep.skipped = '案件已儲存，但回寫物件資料失敗：' + err.message; }
+      const lines = [];
+      if(rep.customer) lines.push('客戶資料：' + rep.customer);
+      if(rep.property) lines.push('物件資料：' + rep.property);
+      if(rep.written && rep.written.length) lines.push('已寫入物件資料的欄位：' + rep.written.join('、'));
+      if(rep.missing && rep.missing.length) lines.push('物件資料裡找不到對應欄位，所以沒有寫入：' + rep.missing.join('、') + '\n（可到「物件資料 → 欄位設定」新增名稱含這些字的欄位）');
+      if(rep.skipped) lines.push('⚠ ' + rep.skipped);
+      if(lines.length) alert('案件已儲存。\n\n' + lines.join('\n'));
+    }
+  })();
 }
 
 function editCase(id){
@@ -7930,7 +8094,7 @@ function ensureSharedPropertiesListener(){
     renderList();
     const todoPanel = document.getElementById('panel-todo');
     if(todoPanel && todoPanel.classList.contains('active') && typeof renderTodoList === 'function') renderTodoList();
-    mrPropertyList = list;
+    mrPropertyList = list.filter(p=>!p.external); // 賃貸「非自社物件」只放在物件資料，不進月次報告書／官網等管理清單
     mrPropertyListLoaded = true;
     try{ if(document.getElementById('mr-listBody')){ mrRenderList(); mrUpdateUsageBadge(); } }catch(e){}
   }, err=>{
@@ -8042,7 +8206,7 @@ function ccSerialGapNext(f){
   let n = 1; while(used.has(n)) n++;
   return n;
 }
-async function ccQuickCreateCustomer(name){
+async function ccQuickCreateCustomer(name, extra){
   name = (name||'').trim();
   if(!name) throw new Error('客戶姓名不能是空的');
   if(!trackerDB) throw new Error('尚未連上資料庫');
@@ -8053,7 +8217,7 @@ async function ccQuickCreateCustomer(name){
     const cfg = settingsSnap.data() || {sections: ccSections, fieldConfig: ccFieldConfig};
     const liveFieldConfig = cfg.fieldConfig || ccFieldConfig;
     const liveSerial = liveFieldConfig.find(f=>f.type==='serial');
-    const rec = {customer_name: name};
+    const rec = {customer_name: name, ...(extra||{})};
     if(liveSerial){
       const digits = liveSerial.serialDigits || 5;
       let n = ccSerialGapNext(liveSerial);
