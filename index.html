@@ -2545,7 +2545,16 @@
             </div>
           </div>
           <div class="row">
-            <div class="field"><label>租金（日圓／月）</label><input id="tr_rent" type="number" min="0" step="1"></div>
+            <div class="field"><label>租金（日圓／月）</label><input id="tr_rent" type="number" min="0" step="1" oninput="trUpdateRentTotal()"></div>
+            <div class="field"><label>管理費・共益費（日圓／月）</label><input id="tr_mgmt_fee" type="number" min="0" step="1" oninput="trUpdateRentTotal()"></div>
+            <div class="field"><label>租金＋管理費（自動合計）</label><input id="tr_rent_total" readonly style="background:#f3f3f3;"></div>
+          </div>
+          <div class="row">
+            <div class="field"><label>敷金（日圓）</label><input id="tr_deposit" type="number" min="0" step="1"></div>
+            <div class="field"><label>礼金（日圓）</label><input id="tr_key_money" type="number" min="0" step="1"></div>
+            <div class="field"><label>水道代（日圓／月）</label><input id="tr_water_fee" type="number" min="0" step="1"></div>
+          </div>
+          <div class="row">
             <div class="field"><label>合約年限（年）</label><input id="tr_lease_years" type="number" min="1" step="1" value="2" oninput="trUpdateLeaseEnd()"></div>
             <div class="field"><label>合約到期日（依入居日自動計算）</label><input id="tr_lease_end" readonly style="background:#f3f3f3;"></div>
           </div>
@@ -5763,6 +5772,11 @@ function trRentalPayDate(c){
   if(!trRentalPaidAll(c)) return '';
   return trRentalItems(c).filter(i=>i.amt>0).map(i=>i.date).sort().slice(-1)[0];
 }
+function trUpdateRentTotal(){
+  const el = document.getElementById('tr_rent_total'); if(!el) return;
+  const r = document.getElementById('tr_rent').value, m = document.getElementById('tr_mgmt_fee').value;
+  el.value = (r==='' && m==='') ? '' : '¥' + ((Number(r)||0)+(Number(m)||0)).toLocaleString();
+}
 function trUpdateLeaseEnd(){
   const el = document.getElementById('tr_lease_end'); if(!el) return;
   const d = document.getElementById('tr_handover_date').value;
@@ -5857,6 +5871,7 @@ function toggleTrackerType(){
   if(v2){
     trRentalPopulateMenus();
     trUpdateLeaseEnd();
+    trUpdateRentTotal();
     if(kind === '自社物件' && typeof ppInitData === 'function' && trackerDB) ppInitData();
   }
 }
@@ -5940,7 +5955,7 @@ function resetTrackerForm(){
   document.getElementById('tr_type').value = '売買';
   document.getElementById('tr_subtype').value = '自住';
   trLegacyRental = false;
-  ['tr_property_no','tr_rent','tr_fee_entrust','tr_fee_entrust_date','tr_fee_ad','tr_fee_ad_date','tr_fee_broker','tr_fee_broker_date','tr_lease_end'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+  ['tr_property_no','tr_rent','tr_mgmt_fee','tr_rent_total','tr_deposit','tr_key_money','tr_water_fee','tr_fee_entrust','tr_fee_entrust_date','tr_fee_ad','tr_fee_ad_date','tr_fee_broker','tr_fee_broker_date','tr_lease_end'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
   { const p=document.getElementById('tr_property'); if(p) delete p.dataset.picked; }
   document.getElementById('tr_rental_kind').value = '自社物件';
   document.getElementById('tr_lease_years').value = '2';
@@ -5992,6 +6007,7 @@ function saveCaseToTracker(){
       mgmtCompany: $('tr_rental_kind') === '非自社物件' ? $('tr_mgmt_company') : '',
       guarantee: $('tr_guarantee'),
       rent: numOrNull('tr_rent'),
+      mgmtFee: numOrNull('tr_mgmt_fee'), deposit: numOrNull('tr_deposit'), keyMoney: numOrNull('tr_key_money'), waterFee: numOrNull('tr_water_fee'),
       leaseYears: numOrNull('tr_lease_years'),
       feeEntrust: numOrNull('tr_fee_entrust'), feeEntrustDate: $('tr_fee_entrust_date'),
       feeAd: numOrNull('tr_fee_ad'), feeAdDate: $('tr_fee_ad_date'),
@@ -6043,7 +6059,7 @@ function editCase(id){
     { const p=document.getElementById('tr_property'); if(p) p.dataset.picked = c.property || ''; }
     trRentalPopulateMenus();
     set('tr_mgmt_company', c.mgmtCompany); set('tr_guarantee', c.guarantee);
-    set('tr_rent', c.rent); set('tr_lease_years', c.leaseYears == null ? 2 : c.leaseYears);
+    set('tr_rent', c.rent); set('tr_mgmt_fee', c.mgmtFee); set('tr_deposit', c.deposit); set('tr_key_money', c.keyMoney); set('tr_water_fee', c.waterFee); set('tr_lease_years', c.leaseYears == null ? 2 : c.leaseYears);
     set('tr_fee_entrust', c.feeEntrust); set('tr_fee_entrust_date', c.feeEntrustDate);
     set('tr_fee_ad', c.feeAd); set('tr_fee_ad_date', c.feeAdDate);
     set('tr_fee_broker', c.feeBroker); set('tr_fee_broker_date', c.feeBrokerDate); }
@@ -6071,13 +6087,13 @@ function deleteCase(id){
 const CASE_FIELD_LABELS = { type:'類型', subtype:'用途', property:'物件', client:'客戶姓名', customerNo:'客戶編號', staff:'擔當人員', scrivener:'司法書士',
   explainDate:'講解契約日期', signDate:'簽約日期', handoverDate:'交屋／入居日期', payment:'款項到帳狀況', docs:'客戶資料是否收齊',
   completed:'標記為完成', amount:'案件金額', buyerFee:'買方仲介手續費', sellerFee:'賣方仲介手續費', note:'備註',
-  rentalKind:'物件種類', mgmtCompany:'管理公司', guarantee:'保證公司', rent:'租金', leaseYears:'合約年限',
+  rentalKind:'物件種類', mgmtCompany:'管理公司', guarantee:'保證公司', rent:'租金', mgmtFee:'管理費', deposit:'敷金', keyMoney:'礼金', waterFee:'水道代', leaseYears:'合約年限',
   feeEntrust:'業務委託料', feeEntrustDate:'業務委託料入金日', feeAd:'廣告費', feeAdDate:'廣告費入金日', feeBroker:'仲介手数料', feeBrokerDate:'仲介手数料入金日' };
 function notifLogCase(action, oldC, newC, refId){
   const head = `${newC.property||''}${newC.client ? '／'+newC.client : ''}`;
   if(action==='create'){ notifLog('tr','create', `${head}（擔當：${newC.staff||'—'}，${newC.type||''}）`, refId); return; }
   const ch = [];
-  const fmt = (k,v)=>{ if(v===true) return '是'; if(v===false) return '否'; if(v==null||v==='') return '（空白）'; if(['amount','buyerFee','sellerFee','rent','feeEntrust','feeAd','feeBroker'].includes(k)) return '¥'+Number(v).toLocaleString(); const t=String(v); return t.length>30?t.slice(0,30)+'…':t; };
+  const fmt = (k,v)=>{ if(v===true) return '是'; if(v===false) return '否'; if(v==null||v==='') return '（空白）'; if(['amount','buyerFee','sellerFee','rent','mgmtFee','deposit','keyMoney','waterFee','feeEntrust','feeAd','feeBroker'].includes(k)) return '¥'+Number(v).toLocaleString(); const t=String(v); return t.length>30?t.slice(0,30)+'…':t; };
   Object.keys(CASE_FIELD_LABELS).forEach(k=>{
     const a = oldC ? oldC[k] : undefined, b = newC[k];
     const na = (a==null||a===''||a===0||a===false) ? '' : String(a), nb = (b==null||b===''||b===0||b===false) ? '' : String(b);
@@ -6113,7 +6129,7 @@ function renderCaseCard(c){
           講解契約：${c.explainDate||'－'}　簽約：${c.signDate||'－'}　交屋：${c.handoverDate||'－'}　款項：${c.payment||'－'}　資料：${c.docs||'－'}
         </div>
         ${(c.amount!=null || c.buyerFee!=null || c.sellerFee) ? `<div class="cmeta">${c.amount!=null?'案件金額：¥'+Number(c.amount).toLocaleString()+'　':''}${c.buyerFee!=null?'買方仲介手續費：¥'+Number(c.buyerFee).toLocaleString()+'　':''}${c.sellerFee?'賣方仲介手續費：¥'+Number(c.sellerFee).toLocaleString():''}</div>` : ''}
-        ${trIsRentalV2(c) ? `<div class="cmeta">${c.mgmtCompany?'管理公司：'+c.mgmtCompany+'　':''}${c.guarantee?'保證公司：'+c.guarantee+'　':''}${c.rent!=null?'租金：¥'+Number(c.rent).toLocaleString()+'　':''}${c.leaseYears?'合約：'+c.leaseYears+'年':''}</div>
+        ${trIsRentalV2(c) ? `<div class="cmeta">${c.mgmtCompany?'管理公司：'+c.mgmtCompany+'　':''}${c.guarantee?'保證公司：'+c.guarantee+'　':''}${c.rent!=null?'租金：¥'+Number(c.rent).toLocaleString()+'　':''}${c.mgmtFee!=null?'管理費：¥'+Number(c.mgmtFee).toLocaleString()+'　':''}${c.deposit!=null?'敷金：¥'+Number(c.deposit).toLocaleString()+'　':''}${c.keyMoney!=null?'礼金：¥'+Number(c.keyMoney).toLocaleString()+'　':''}${c.waterFee!=null?'水道代：¥'+Number(c.waterFee).toLocaleString()+'　':''}${c.leaseYears?'合約：'+c.leaseYears+'年':''}</div>
         <div class="cmeta">${trRentalItems(c).filter(i=>i.amt>0).map(i=>i.k+'：¥'+i.amt.toLocaleString()+'（'+(i.date?'入金 '+i.date:'未入金')+'）').join('　') || '收入金額尚未填寫'}</div>` : ''}
         ${warns.length ? `<div class="warn-tags">${warns.map(w=>`<span class="warn-tag">${w}</span>`).join('')}</div>` : ''}
         ${c.note?`<div class="cmeta">備註：${c.note}</div>`:''}
