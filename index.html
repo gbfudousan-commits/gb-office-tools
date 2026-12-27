@@ -6194,7 +6194,8 @@ function saveCaseToTracker(){
     if(rv2){
       try{
         // 非自社物件剛建立時，欄位已經一起寫好，不需要再更新一次
-        if(data.rentalKind === '自社物件' || (caseOld && caseOld.rentalKind === '非自社物件' && caseOld.propertyNo)) await trSyncPropertyFromCase(data, rep);
+        if(caseOld && caseOld.moveOutDate){ /* 已退租的案件：不再回寫物件資料 */ }
+        else if(data.rentalKind === '自社物件' || (caseOld && caseOld.rentalKind === '非自社物件' && caseOld.propertyNo)) await trSyncPropertyFromCase(data, rep);
       }catch(err){ rep.skipped = '案件已儲存，但回寫物件資料失敗：' + err.message; }
       const lines = [];
       if(rep.customer) lines.push('客戶資料：' + rep.customer);
@@ -6303,10 +6304,12 @@ function renderCaseCard(c){
         ${(c.amount!=null || c.buyerFee!=null || c.sellerFee) ? `<div class="cmeta">${c.amount!=null?'案件金額：¥'+Number(c.amount).toLocaleString()+'　':''}${c.buyerFee!=null?'買方仲介手續費：¥'+Number(c.buyerFee).toLocaleString()+'　':''}${c.sellerFee?'賣方仲介手續費：¥'+Number(c.sellerFee).toLocaleString():''}</div>` : ''}
         ${trIsRentalV2(c) ? `<div class="cmeta">${c.mgmtCompany?'管理公司：'+c.mgmtCompany+'　':''}${c.guarantee?'保證公司：'+c.guarantee+'　':''}${c.rent!=null?'租金：¥'+Number(c.rent).toLocaleString()+'　':''}${c.mgmtFee!=null?'管理費：¥'+Number(c.mgmtFee).toLocaleString()+'　':''}${c.deposit!=null?'敷金：¥'+Number(c.deposit).toLocaleString()+'　':''}${c.keyMoney!=null?'礼金：¥'+Number(c.keyMoney).toLocaleString()+'　':''}${c.waterFee!=null?'水道代：¥'+Number(c.waterFee).toLocaleString()+'　':''}${c.leaseYears?'合約：'+c.leaseYears+'年':''}</div>
         <div class="cmeta">${trRentalItems(c).filter(i=>i.amt>0).map(i=>i.k+'：¥'+i.amt.toLocaleString()+'（'+(i.date?'入金 '+i.date:'未入金')+'）').join('　') || '收入金額尚未填寫'}</div>` : ''}
+        ${c.moveOutDate ? `<div class="cmeta" style="color:#c0661a;font-weight:bold;">已登記退租：${c.moveOutDate}</div>` : ''}
         ${warns.length ? `<div class="warn-tags">${warns.map(w=>`<span class="warn-tag">${w}</span>`).join('')}</div>` : ''}
         ${c.note?`<div class="cmeta">備註：${c.note}</div>`:''}
         <div class="nexthint">💡 ${hint}</div>
         <div class="cactions">
+          ${(trIsRentalV2(c) && c.handoverDate && !c.moveOutDate) ? `<button class="btn small" style="background:#e67e22;border-color:#e67e22;" onclick="trMoveOutOpen('${c.id}')">退租</button>` : ''}
           <button class="btn small secondary" onclick="editCase('${c.id}')">編輯</button>
           <button class="btn small danger" onclick="deleteCase('${c.id}')">刪除</button>
         </div>
@@ -6398,13 +6401,93 @@ async function trRenewalAct(caseId, termEnd, action){
   }else if(action === '繼續住'){
     if(!confirm('確認已經聯絡租客，租客會繼續住（視為自動更新一年，明年同一時間再提醒）？')) return;
   }else if(action === '不續約'){
-    if(!confirm('確定租客不續約嗎？這筆案子就不會再出現續約提醒。\n（物件資料的退租、重新招租，會在下一階段的「退租」功能處理。）')) return;
+    if(!confirm('確定租客不續約嗎？這筆案子就不會再出現續約提醒。')) return;
   }
   try{
     const log = (Array.isArray(c.renewalLog) ? c.renewalLog : []).concat([entry]);
     await trackerDB.collection('cases').doc(caseId).update({renewalLog: log, updatedAt: firebase.firestore.FieldValue.serverTimestamp()});
     notifLog('tr','update', `${c.property||''}／${c.client||''}　續約追蹤：${termEnd} 到期 → ${action==='續約' ? '續約'+entry.years+'年' : (action==='繼續住' ? '已聯絡，繼續住' : '不續約')}`, caseId);
+    if(action === '不續約' && confirm('租客不續約。要現在登記退租日，並讓物件重新招租嗎？')) trMoveOutOpen(caseId);
   }catch(err){ alert('儲存失敗：' + err.message); }
+}
+/* ===== 退租：登記退租日 → 物件改成招租中 → 重新上架官網 ===== */
+function trMoveOutOpen(caseId){
+  const c = trackerCasesCache.find(x=>x.id===caseId); if(!c) return;
+  const self = c.rentalKind === '自社物件';
+  const old = document.getElementById('trMoveOutOverlay'); if(old) old.remove();
+  const ov = document.createElement('div');
+  ov.id = 'trMoveOutOverlay';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9998;display:flex;align-items:center;justify-content:center;padding:16px;';
+  const esc = s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  ov.innerHTML = `<div style="background:#fff;border-radius:10px;padding:18px 20px;max-width:460px;width:100%;box-sizing:border-box;max-height:90vh;overflow:auto;">
+    <h3 style="margin:0 0 8px;">登記退租</h3>
+    <div style="font-size:13px;color:#555;line-height:1.7;margin-bottom:10px;">${esc(c.property||'')}<br>租客：${esc(c.client||'')}</div>
+    <div class="field"><label>退租日</label><input type="date" id="trMoveOutDate"></div>
+    ${self ? `<div class="field" style="margin-top:8px;"><label>新的募集租金（日圓／月）</label><input type="number" id="trMoveOutRent" min="0" step="1" value="${c.rent!=null?esc(c.rent):''}"></div>
+    <label style="display:flex;gap:6px;align-items:center;margin:10px 0;font-size:13px;"><input type="checkbox" id="trMoveOutRelist" checked> 按下確定後，物件直接改成「募集中」並上架官網</label>` : `<p style="font-size:12px;color:#777;">非自社物件：只登記退租日，物件資料會標記為「已售出／終止代管」，不會上架官網。</p>`}
+    <div style="font-size:12px;color:#777;line-height:1.6;margin:6px 0 10px;">※物件資料上的租客、入居日、合約日期等會清空；這筆案子的內容還是留在進度追蹤。</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;">
+      <button class="btn secondary" onclick="document.getElementById('trMoveOutOverlay').remove()">取消</button>
+      <button class="btn" id="trMoveOutOk" onclick="trMoveOutSubmit('${caseId}')">確定退租</button>
+    </div></div>`;
+  document.body.appendChild(ov);
+}
+async function trMoveOutSubmit(caseId){
+  const c = trackerCasesCache.find(x=>x.id===caseId); if(!c) return;
+  const date = document.getElementById('trMoveOutDate').value;
+  if(!date){ alert('請選擇退租日。'); return; }
+  const self = c.rentalKind === '自社物件';
+  const rentEl = document.getElementById('trMoveOutRent');
+  const newRent = rentEl && rentEl.value !== '' ? Number(rentEl.value) : null;
+  const relist = self && document.getElementById('trMoveOutRelist') && document.getElementById('trMoveOutRelist').checked;
+  if(self && relist && !(newRent > 0)){ alert('要上架官網的話，請填新的募集租金。'); return; }
+  const btn = document.getElementById('trMoveOutOk'); if(btn){ btn.disabled = true; btn.textContent = '處理中…'; }
+  const lines = [];
+  try{
+    await trackerDB.collection('cases').doc(caseId).update({moveOutDate: date, moveOutAt: new Date().toISOString(), moveOutBy: (trackerCurrentUser && trackerCurrentUser.name) || '', updatedAt: firebase.firestore.FieldValue.serverTimestamp()});
+    notifLog('tr','update', `${c.property||''}／${c.client||''}　登記退租：${date}`, caseId);
+    lines.push('案件：已登記退租日 ' + date);
+  }catch(err){ alert('登記失敗：' + err.message); if(btn){ btn.disabled = false; btn.textContent = '確定退租'; } return; }
+  try{
+    if(c.propertyNo){
+      if(typeof ppInitData === 'function' && trackerDB) ppInitData();
+      await trWaitFor(()=>typeof ppFieldConfigLoaded!=='undefined' && ppFieldConfigLoaded && mrPropertyListLoaded, 6000);
+      const serialField = fieldConfig.find(f=>f.type==='serial');
+      const sid = serialField ? serialField.id : 'property_no';
+      const rec = (records||[]).find(r=>String(r[sid])===String(c.propertyNo));
+      if(!rec){ lines.push('⚠ 物件資料裡找不到物件 '+c.propertyNo+'，沒有更新物件。'); }
+      else{
+        const upd = {}, miss = [];
+        const setF = (words, val, label)=>{ const f = trFindPropField(words); if(!f){ miss.push(label); return; } upd[f.id] = val; };
+        ['租客','入居日','合約開始日','合約到期日','保證公司'].forEach(k=>{ const m = TR_PROP_MAP.find(x=>x.k===k); if(m){ const f = trFindPropField(m.words); if(f) upd[f.id] = ''; } });
+        setF(['預計退租','退租日'], date, '預計退租日');
+        if(self && newRent > 0) setF(['租金'], newRent, '租金');
+        const uf = trFindPropField(['利用型態']);
+        if(uf){
+          const opts = Array.isArray(uf.options) ? uf.options : [];
+          const has = o => !opts.length || opts.includes(o);
+          const cur = rec[uf.id]; let arr = Array.isArray(cur) ? cur.slice() : (cur ? [cur] : []);
+          arr = arr.filter(x=>x!=='賃貸中');
+          if(self && relist){ if(has('募集中')){ if(!arr.includes('募集中')) arr.push('募集中'); } else miss.push('利用型態（沒有「募集中」選項）'); }
+          if(!self){ if(has('已售出／終止代管')){ if(!arr.includes('已售出／終止代管')) arr.push('已售出／終止代管'); } else miss.push('利用型態（沒有「已售出／終止代管」選項）'); }
+          upd[uf.id] = (uf.type==='multiselect') ? arr : (arr[arr.length-1] || '');
+        }else miss.push('利用型態');
+        await trackerDB.collection('properties').doc(String(c.propertyNo)).update(upd);
+        notifLog('pp','update', c.propertyNo+(rec.address?'（'+rec.address+'）':'')+'　退租（'+date+'）：'+(self && relist ? '改為募集中' : '租客資料已清空'), c.propertyNo);
+        lines.push('物件資料：已更新物件 ' + c.propertyNo + (self && relist ? '（改成募集中，租金改為 ¥'+Number(newRent).toLocaleString()+'）' : '（租客資料已清空）'));
+        if(miss.length) lines.push('⚠ 物件資料找不到這些欄位，沒有更新：' + miss.join('、'));
+        if(self && relist){
+          try{
+            const md = date.split('-');
+            const res = window.gbListingRepublish ? await gbListingRepublish(c.propertyNo, {price:newRent, moveIn: md[0]+'年'+Number(md[1])+'月'+Number(md[2])+'日以降'}) : {ok:false, reason:'官網刊登模組尚未載入'};
+            lines.push(res.ok ? '官網：已重新上架（招租中）' : '⚠ 官網還沒有上架：' + res.reason + '。\n　請到「物件資料」打開這個物件，在「官網刊登」補齊資料後按「儲存」，就會自動上架。');
+          }catch(err){ lines.push('⚠ 官網上架失敗：' + err.message + '\n　請到物件資料打開這個物件，按一次「儲存」重試。'); }
+        }
+      }
+    }else lines.push('⚠ 這筆案子沒有對應的物件資料，沒有更新物件。');
+  }catch(err){ lines.push('⚠ 更新物件資料失敗：' + err.message); }
+  const ov = document.getElementById('trMoveOutOverlay'); if(ov) ov.remove();
+  alert('退租處理完成。\n\n' + lines.join('\n'));
 }
 function renderCaseList(){
   try{ trRenderRenewalBox(); }catch(e){ console.error(e); }
@@ -14492,6 +14575,28 @@ async function pfResetRule(){
       toast('官網更新失敗', true);
       alert('物件資料已儲存，但官網沒有更新成功。請重新打開這個物件再按一次「儲存」。\n'+err.message);
     }
+  };
+
+  /* 退租後重新招租：用上次留下的刊登草稿（照片＋資料）直接重新上架；缺資料或沒有草稿就回報，不硬上架 */
+  window.gbListingRepublish = async function(no, opts){
+    opts = opts || {};
+    const rec = (records||[]).find(r=>recNo(r)===String(no));
+    if(!rec) return {ok:false, reason:'找不到物件資料'};
+    const d = await draftRef(no).get();
+    if(!d.exists) return {ok:false, reason:'這個物件沒有官網刊登草稿（沒上過官網，或之前按過「清空刊登資料」）'};
+    const me = {no, rec, data:prefill(rec), photos:[]};
+    Object.assign(me.data, d.data());
+    const ps = await draftRef(no).collection('photos').get();
+    me.photos = ps.docs.map(x=>x.data()).sort((a,b)=>a.order-b.order);
+    me.data.kind = 'rent'; me.data.hidden = false;
+    if(opts.price) me.data.price = String(opts.price);
+    if(opts.moveIn) me.data.moveIn = String(opts.moveIn);
+    const miss = missing(me);
+    await saveDraft(no, me);
+    if(miss.length) return {ok:false, reason:'官網刊登資料還缺：'+miss.join('、'), missing:miss};
+    await publish(no, me);
+    notifLog('pp','update', no+'　退租後重新招租，已刊登到官網（招租中）', no);
+    return {ok:true};
   };
 
   const baseOpen = openForm;
